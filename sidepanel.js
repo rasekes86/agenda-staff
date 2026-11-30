@@ -34,6 +34,7 @@ let vacationSearchTimer = null, vacationRequestController = null, vacationSearch
 let vacationRowsCache = null, vacationRowsCacheAt = 0, vacationRowsPromise = null;
 const VACATION_ROWS_CACHE_MS = 2 * 60 * 1000;
 let vacationAccessToken = null;
+let vacationConnectionCheckSequence = 0;
 
 function normalizeVacationName(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -61,10 +62,39 @@ async function getVacationAccessToken(interactive = false) {
   }
 }
 
+function renderVacationConnectionUI(state) {
+  const button = $('btnVacationConnect');
+  const status = $('vacationConnectionStatus');
+  if (!button || !status) return;
+  const connected = state === 'connected';
+  const checking = state === 'checking';
+  button.hidden = connected || checking;
+  status.hidden = !connected && !checking;
+  status.classList.toggle('is-connected', connected);
+  status.textContent = connected ? '✓ Cuenta de Google conectada' : checking ? 'Comprobando conexión con Google…' : '';
+}
+async function refreshVacationConnectionUI() {
+  const checkSequence = ++vacationConnectionCheckSequence;
+  renderVacationConnectionUI('checking');
+  try {
+    if (!chrome.identity?.getAuthToken) throw new Error('Google Identity no disponible');
+    const result = await chrome.identity.getAuthToken({ interactive: false });
+    const token = typeof result === 'string' ? result : result?.token;
+    if (!token) throw new Error('No hay una autorización guardada');
+    vacationAccessToken = token;
+    if (checkSequence === vacationConnectionCheckSequence) renderVacationConnectionUI('connected');
+  } catch {
+    if (checkSequence !== vacationConnectionCheckSequence) return;
+    vacationAccessToken = null;
+    renderVacationConnectionUI('disconnected');
+  }
+}
+
 async function authorizeVacationAccess() {
   setVacationFeedback('Conectando con Google…');
   try {
     await getVacationAccessToken(true);
+    renderVacationConnectionUI('connected');
     setVacationFeedback('Google autorizado. Ya puedes buscar a la persona.');
     const query = $('vacationSearch').value.trim();
     if (normalizeVacationName(query).replace(/\s/g, '').length >= 3) searchVacationPeople(query);
@@ -142,6 +172,7 @@ async function queryVacationSheets() {
       if (response.status === 401) {
         vacationAccessToken = null;
         await chrome.identity.removeCachedAuthToken?.({ token }).catch(() => {});
+        renderVacationConnectionUI('disconnected');
       }
       throw new Error(detail ? 'Google no pudo consultar la hoja: ' + detail : 'No se pudo acceder a las hojas. Comprueba el permiso de lectura.');
     }
@@ -192,6 +223,7 @@ function openVacationModal() {
   clearTimeout(vacationSearchTimer); vacationSearchSequence++;
   if (vacationRequestController) vacationRequestController.abort();
   const modal = $('vacationModal'); modal.classList.add('show'); modal.setAttribute('aria-hidden', 'false');
+  void refreshVacationConnectionUI();
   $('vacationSearch').value = ''; $('vacationSearchResults').replaceChildren(); $('vacationDetail').replaceChildren();
   setVacationFeedback('Escribe al menos 3 letras para buscar.');
   requestAnimationFrame(() => $('vacationSearch').focus());
