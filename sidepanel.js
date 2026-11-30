@@ -797,7 +797,78 @@ async function api(method, body, query = '') {
 // INIT
 // ============================================
 
+
+const UPDATE_NOTICE_KEY = 'agendaStaffUpdateNotice';
+const UPDATE_NOTICE_DISMISSED_KEY = 'agendaStaffDismissedUpdateVersion';
+const CHROME_WEB_STORE_URL = 'https://chromewebstore.google.com/detail/agenda-staff/ekcchmladlgpeclelelmiknlhdaknnhj';
+
+function compareExtensionVersions(left, right) {
+  const parts = value => String(value || '').replace(/^v/i, '').split('.').map(part => Number.parseInt(part, 10) || 0);
+  const a = parts(left), b = parts(right);
+  for (let index = 0; index < Math.max(a.length, b.length); index++) {
+    const difference = (a[index] || 0) - (b[index] || 0);
+    if (difference) return difference;
+  }
+  return 0;
+}
+
+async function renderExtensionUpdateNotice(update) {
+  const banner = $('updateNotice');
+  if (!banner || !update?.version) return;
+  const stored = await chrome.storage.local.get(UPDATE_NOTICE_DISMISSED_KEY);
+  const currentVersion = chrome.runtime.getManifest().version;
+  if (stored[UPDATE_NOTICE_DISMISSED_KEY] === update.version) {
+    banner.hidden = true;
+    return;
+  }
+
+  const title = $('updateNoticeTitle');
+  const detail = $('updateNoticeDetail');
+  const link = $('updateNoticeStoreLink');
+  if (update.status === 'available' && compareExtensionVersions(update.version, currentVersion) > 0) {
+    title.textContent = 'Nueva versión disponible: v' + update.version;
+    detail.textContent = 'Chrome Web Store la instalará automáticamente. Cierra y vuelve a abrir Agenda Staff para que Chrome pueda aplicarla.';
+  } else if (update.status === 'installed' && compareExtensionVersions(update.version, currentVersion) <= 0) {
+    title.textContent = 'Agenda Staff se ha actualizado a v' + update.version;
+    detail.textContent = update.previousVersion
+      ? 'Versión anterior: v' + update.previousVersion
+      : 'Ya tienes instalada la última versión.';
+  } else {
+    banner.hidden = true;
+    return;
+  }
+
+  link.href = CHROME_WEB_STORE_URL;
+  banner.dataset.version = update.version;
+  banner.hidden = false;
+}
+
+async function loadExtensionUpdateNotice() {
+  try {
+    const stored = await chrome.storage.local.get(UPDATE_NOTICE_KEY);
+    await renderExtensionUpdateNotice(stored[UPDATE_NOTICE_KEY]);
+  } catch (error) {
+    console.debug('No se pudo mostrar el aviso de actualización:', error);
+  }
+}
+
+async function dismissExtensionUpdateNotice() {
+  const banner = $('updateNotice');
+  const version = banner?.dataset.version;
+  if (version) await chrome.storage.local.set({ [UPDATE_NOTICE_DISMISSED_KEY]: version });
+  if (banner) banner.hidden = true;
+}
+
+if (chrome.runtime.onUpdateAvailable) {
+  chrome.runtime.onUpdateAvailable.addListener(details => {
+    const update = { status: 'available', version: details.version, detectedAt: Date.now() };
+    void chrome.storage.local.set({ [UPDATE_NOTICE_KEY]: update });
+    void renderExtensionUpdateNotice(update);
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  void loadExtensionUpdateNotice();
   console.log('AGENDA STAFF v5.23.20 iniciado...');
   
   // Configure PDF.js worker after library is loaded
@@ -834,6 +905,8 @@ function setupListeners() {
   $('loginForm').addEventListener('submit', handleLogin);
   $('registerForm').addEventListener('submit', handleRegister);
   
+  $('btnDismissUpdate').addEventListener('click', dismissExtensionUpdateNotice);
+
   // User menu
   $('btnUser').addEventListener('click', (e) => {
     e.stopPropagation();
