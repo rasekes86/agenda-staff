@@ -4735,3 +4735,21 @@ body {
 /* Google authorization button for per-user access */
 .vacation-connect { width: 100%; min-height: 38px; margin: 0 0 13px; padding: 8px 12px; border: 0; border-radius: 8px; background: var(--pri); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .vacation-connect:hover { filter: brightness(.95); }
+
+.vacation-connection-status[hidden] { display: none !important; }
+.vacation-connection-status {
+  width: 100%;
+  min-height: 38px;
+  margin: 0 0 13px;
+  padding: 8px 12px;
+  border: 1px solid rgba(16, 185, 129, .32);
+  border-radius: 8px;
+  background: rgba(16, 185, 129, .1);
+  color: #047857;
+  font: inherit;
+  font-weight: 600;
+}
+.vacation-connection-status.is-connected { color: #047857; }
+@media (prefers-color-scheme: dark) {
+  .vacation-connection-status { color: #6ee7b7; border-color: rgba(52, 211, 153, .3); }
+}
