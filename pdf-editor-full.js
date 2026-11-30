@@ -5381,47 +5381,59 @@ async function previewTemplatePeople(rawText, mode) {
   const names = groups.NOMBRE || [];
   const dni = groups.DNI || [];
   const signatures = groups.FIRMA || [];
+  const individual = mode === 'individual';
   let matches = [];
   try { matches = await findSignaturesForPeople(people); }
   catch (error) { console.warn('No se pudieron comprobar las firmas para la vista previa:', error); }
   const rows = people.map((person, index) => {
+    // Individual PDFs reuse the template fields with each person's data.
+    const fieldIndex = individual ? 0 : index;
+    const nameField = names[fieldIndex];
+    const dniField = dni[fieldIndex];
+    const signatureField = signatures[fieldIndex];
     const destinations = [];
     const issues = [];
-    if (names[index]) destinations.push(`nombre · pág. ${names[index].page}`);
+    if (nameField) destinations.push(`nombre · pág. ${nameField.page}`);
     else issues.push('sin campo de nombre');
-    if (person.dni && dni[index]) destinations.push(`DNI/NIE · pág. ${dni[index].page}`);
+    if (person.dni && dniField) destinations.push(`DNI/NIE · pág. ${dniField.page}`);
     else if (person.dni) issues.push('sin campo DNI/NIE');
     else issues.push('sin DNI/NIE');
-    if (signatures[index]) {
-      destinations.push(`firma · pág. ${signatures[index].page}`);
+    if (signatureField) {
+      destinations.push(`firma · pág. ${signatureField.page}`);
       const hasSignature = Boolean(matches[index]?.signature?.image_url || matches[index]?.signature?.svg_data);
-      if (!hasSignature) issues.push(mode === 'individual' ? 'sin firma guardada' : 'firma pendiente');
-    } else if (groups.FIRMA?.length) {
+      if (!hasSignature) issues.push(individual ? 'sin firma guardada' : 'firma pendiente');
+    } else if (individual || groups.FIRMA?.length) {
       issues.push('sin campo de firma');
     }
     return {
       value: person.name + (person.dni ? ` · ${person.dni}` : ''),
       destination: destinations.join(' / ') || 'Sin destino',
-      status: issues.length ? issues.join(', ') : mode === 'individual' ? 'Listo para PDF individual' : 'Listo',
-      target: names[index] ? { page: names[index].page, index: names[index].index } : dni[index] ? { page: dni[index].page, index: dni[index].index } : null,
+      status: issues.length ? issues.join(', ') : individual ? 'Listo para PDF individual' : 'Listo',
+      target: nameField ? { page: nameField.page, index: nameField.index } : dniField ? { page: dniField.page, index: dniField.index } : null,
       ok: issues.length === 0
     };
   });
   const warnings = [];
-  if (people.length > names.length) warnings.push(`${people.length - names.length} persona(s) exceden los campos de nombre disponibles.`);
-  if (people.filter(person => person.dni).length > dni.length) warnings.push('Hay más DNI/NIE que campos disponibles.');
-  if (mode === 'individual') {
+  const peopleWithDni = people.filter(person => person.dni).length;
+  if (individual) {
+    if (!names.length) warnings.push('La plantilla no tiene campo de nombre; los PDFs no incluirán los nombres.');
+    if (peopleWithDni && !dni.length) warnings.push('La plantilla no tiene campo DNI/NIE; los PDFs no incluirán ese dato.');
+  } else {
+    if (people.length > names.length) warnings.push(`${people.length - names.length} persona(s) exceden los campos de nombre disponibles.`);
+    if (peopleWithDni > dni.length) warnings.push('Hay más DNI/NIE que campos disponibles.');
+  }
+  if (individual) {
     const missing = rows.filter(row => row.status.includes('sin firma guardada') || row.status.includes('sin campo de firma')).length;
     if (missing) warnings.push(`${missing} persona(s) no generarán PDF individual porque falta su firma guardada o un campo de firma.`);
   }
   showTemplateFillPreview(
-    mode === 'individual' ? 'Vista previa · PDFs individuales' : 'Vista previa · documento colectivo',
+    individual ? 'Vista previa · PDFs individuales' : 'Vista previa · documento colectivo',
     rows,
     warnings,
-    mode === 'individual' ? 'Confirmar y generar PDFs' : 'Confirmar y rellenar',
+    individual ? 'Confirmar y generar PDFs' : 'Confirmar y rellenar',
     async () => {
       applyTemplateVariableFields($('fillTemplateContent'), { silent: true });
-      if (mode === 'individual') await generateIndividualTemplatePdfs(rawText);
+      if (individual) await generateIndividualTemplatePdfs(rawText);
       else await fillTemplatePeople(rawText);
     }
   );
