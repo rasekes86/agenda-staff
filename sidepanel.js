@@ -797,7 +797,79 @@ async function api(method, body, query = '') {
 // INIT
 // ============================================
 
+
+const EXTENSION_RELEASE_API = 'https://api.github.com/repos/rasekes86/agenda-staff/releases/latest';
+const UPDATE_CACHE_KEY = 'agendaStaffLatestRelease';
+const UPDATE_DISMISSED_KEY = 'agendaStaffDismissedRelease';
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+function compareReleaseVersions(left, right) {
+  const parts = value => String(value || '').replace(/^v/i, '').split('.').map(part => Number.parseInt(part, 10) || 0);
+  const a = parts(left), b = parts(right);
+  for (let index = 0; index < Math.max(a.length, b.length); index++) {
+    const difference = (a[index] || 0) - (b[index] || 0);
+    if (difference) return difference;
+  }
+  return 0;
+}
+
+async function checkForExtensionUpdate() {
+  try {
+    const stored = await chrome.storage.local.get([UPDATE_CACHE_KEY, UPDATE_DISMISSED_KEY]);
+    let latest = stored[UPDATE_CACHE_KEY] || null;
+    if (!latest?.checkedAt || Date.now() - latest.checkedAt >= UPDATE_CHECK_INTERVAL_MS) {
+      try {
+        const response = await fetch(EXTENSION_RELEASE_API, {
+          headers: { Accept: 'application/vnd.github+json' },
+          cache: 'no-store'
+        });
+        if (!response.ok) throw new Error('GitHub returned ' + response.status);
+        const release = await response.json();
+        const version = String(release.tag_name || '').replace(/^v/i, '');
+        if (version) {
+          const zipAsset = (release.assets || []).find(asset =>
+            /^AGENDA_STAFF_.*\.zip$/i.test(asset.name || '')
+          );
+          latest = {
+            version,
+            url: zipAsset?.browser_download_url || release.html_url || '',
+            releaseUrl: release.html_url || '',
+            checkedAt: Date.now()
+          };
+          await chrome.storage.local.set({ [UPDATE_CACHE_KEY]: latest });
+        }
+      } catch (error) {
+        console.debug('No se pudo comprobar si hay una actualización:', error);
+      }
+    }
+
+    const notice = $('updateNotice');
+    if (!notice || !latest?.version) return;
+    const currentVersion = chrome.runtime.getManifest().version;
+    if (compareReleaseVersions(latest.version, currentVersion) <= 0 ||
+        stored[UPDATE_DISMISSED_KEY] === latest.version) {
+      notice.hidden = true;
+      return;
+    }
+
+    $('updateNoticeVersion').textContent = latest.version;
+    const link = $('updateNoticeLink');
+    link.href = latest.url || latest.releaseUrl;
+    link.textContent = latest.url ? 'Descargar actualización' : 'Ver release';
+    notice.hidden = false;
+  } catch (error) {
+    console.debug('No se pudo mostrar el aviso de actualización:', error);
+  }
+}
+
+async function dismissExtensionUpdate() {
+  const version = $('updateNoticeVersion')?.textContent.trim();
+  if (version) await chrome.storage.local.set({ [UPDATE_DISMISSED_KEY]: version });
+  $('updateNotice').hidden = true;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  void checkForExtensionUpdate();
   console.log('AGENDA STAFF v5.23.20 iniciado...');
   
   // Configure PDF.js worker after library is loaded
@@ -833,6 +905,8 @@ function setupListeners() {
   // Auth forms
   $('loginForm').addEventListener('submit', handleLogin);
   $('registerForm').addEventListener('submit', handleRegister);
+  
+  $('btnDismissUpdate').addEventListener('click', dismissExtensionUpdate);
   
   // User menu
   $('btnUser').addEventListener('click', (e) => {
