@@ -1,9 +1,9 @@
-name: Release Agenda Staff v5.16.9
+name: Release Agenda Staff
 
 on:
   push:
     branches:
-      - release/v5.16.9
+      - 'release/v*'
 
 permissions:
   contents: write
@@ -15,13 +15,18 @@ jobs:
       - name: Checkout release branch
         uses: actions/checkout@v4
 
-      - name: Check extension version
+      - name: Read release version
+        id: release
         run: |
-          node -e "const m=require('./manifest.json'); if(m.version!=='5.16.9'||m.version_name!=='5.16.9') { console.error('Expected manifest version 5.16.9'); process.exit(1); }"
+          VERSION="$(node -p "require('./manifest.json').version")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          test -f "RELEASE_NOTES_${VERSION}.md"
 
       - name: Package Chrome extension
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
-          zip -qr AGENDA_STAFF_5.16.9.zip \
+          zip -qr "AGENDA_STAFF_${VERSION}.zip" \
             manifest.json background.js android-bridge.js android-mobile.css \
             candidates.css candidates.html candidates.js \
             gmail-signature-overlay.css gmail-signature-overlay.js \
@@ -37,8 +42,9 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
-          gh release create v5.16.9 AGENDA_STAFF_5.16.9.zip \
-            --title "AGENDA STAFF v5.16.9" \
+          gh release create "v${VERSION}" "AGENDA_STAFF_${VERSION}.zip" \
+            --title "AGENDA STAFF v${VERSION}" \
             --target "$GITHUB_SHA" \
-            --notes-file RELEASE_NOTES_5.16.9.md
+            --notes-file "RELEASE_NOTES_${VERSION}.md"
