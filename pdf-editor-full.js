@@ -4822,6 +4822,96 @@ function cancelTemplateDraft() {
   $('templatesModal')?.classList.add('show');
 }
 
+
+function getTemplatePreviewImages(template) {
+  const firstSlot = template?.slots?.[0];
+  return Array.isArray(firstSlot?.templatePreview) ? firstSlot.templatePreview.filter(item => item?.dataUrl) : [];
+}
+
+async function createTemplatePreviewImages(activeDoc, slots) {
+  if (!activeDoc?.originalPdfBytes || !window.pdfjsLib?.getDocument) return [];
+  const pages = [...new Set((slots || []).map(slot => Number(slot.page) || 1))]
+    .filter(page => page > 0 && page <= activeDoc.totalPages)
+    .sort((a, b) => a - b)
+    .slice(0, 6);
+  if (!pages.length) return [];
+  const pdf = await window.pdfjsLib.getDocument({ data: activeDoc.originalPdfBytes.slice(0) }).promise;
+  const previews = [];
+  try {
+    for (const pageNumber of pages) {
+      const page = await pdf.getPage(pageNumber);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const scale = Math.min(360 / baseViewport.width, 480 / baseViewport.height, 1);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport }).promise;
+      previews.push({ page: pageNumber, dataUrl: canvas.toDataURL('image/jpeg', 0.62) });
+      canvas.width = 1;
+      canvas.height = 1;
+      page.cleanup?.();
+    }
+  } finally {
+    await pdf.destroy?.();
+  }
+  return previews;
+}
+
+function showTemplatePreview(template) {
+  document.querySelector('.template-preview-lightbox')?.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'template-preview-lightbox';
+  const dialog = document.createElement('section');
+  dialog.className = 'template-preview-dialog';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-label', 'Vista previa de plantilla');
+  const header = document.createElement('header');
+  header.className = 'template-preview-header';
+  const title = document.createElement('h3');
+  title.textContent = template?.name || 'Vista previa de plantilla';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'template-preview-close';
+  close.textContent = 'Cerrar';
+  close.setAttribute('aria-label', 'Cerrar vista previa');
+  header.append(title, close);
+  const gallery = document.createElement('div');
+  gallery.className = 'template-preview-gallery';
+  const previews = getTemplatePreviewImages(template);
+  if (!previews.length) {
+    const empty = document.createElement('p');
+    empty.className = 'template-preview-empty';
+    empty.textContent = 'Esta plantilla todavía no tiene imagen. Ábrela con su PDF base, edítala y guárdala para crear la vista previa.';
+    gallery.appendChild(empty);
+  } else {
+    previews.forEach(item => {
+      const figure = document.createElement('figure');
+      figure.className = 'template-preview-page';
+      const image = document.createElement('img');
+      image.src = item.dataUrl;
+      image.alt = 'Página ' + item.page + ' de ' + template.name;
+      const caption = document.createElement('figcaption');
+      caption.textContent = 'Página ' + item.page;
+      figure.append(image, caption);
+      gallery.appendChild(figure);
+    });
+  }
+  dialog.append(header, gallery);
+  overlay.appendChild(dialog);
+  document.body.appendChild(overlay);
+  const closeDialog = () => {
+    overlay.remove();
+    document.removeEventListener('keydown', onKeyDown);
+  };
+  const onKeyDown = event => { if (event.key === 'Escape') closeDialog(); };
+  close.addEventListener('click', closeDialog);
+  overlay.addEventListener('click', event => { if (event.target === overlay) closeDialog(); });
+  document.addEventListener('keydown', onKeyDown);
+  close.focus();
+}
+
 async function confirmSaveTemplate() {
   const activeDoc = getActiveDoc();
   const name = ($('templateCanvasName')?.value || $('templateNameInput')?.value || '').trim();
@@ -4830,6 +4920,7 @@ async function confirmSaveTemplate() {
   if (!draftSlots.length) { showStatus('Coloca al menos un hueco sobre el PDF', 'error'); return; }
 
   const templates = await loadTemplates();
+  const previousTemplate = templates.find(t => String(t.id) === String(editingTemplateId));
   if (templates.some(t => String(t.id) !== String(editingTemplateId) && String(t.name || '').trim().toLocaleLowerCase() === name.toLocaleLowerCase())) {
     showStatus('Ya existe una plantilla con ese nombre', 'error');
     return;
@@ -4850,6 +4941,21 @@ async function confirmSaveTemplate() {
       sourcePageHeight: activeDoc.pageHeight
     };
   });
+  let previewSaved = false;
+  try {
+    const previewImages = await createTemplatePreviewImages(activeDoc, slots);
+    if (slots[0] && previewImages.length) {
+      slots[0].templatePreview = previewImages;
+      previewSaved = true;
+    }
+  } catch (error) {
+    console.warn('No se pudo generar la vista previa de la plantilla:', error);
+  }
+  if (slots[0] && !previewSaved) {
+    const previousPreviews = getTemplatePreviewImages(previousTemplate);
+    if (previousPreviews.length) slots[0].templatePreview = previousPreviews;
+  }
+
   try {
     const currentFingerprint = await computeDocumentFingerprint(activeDoc);
     const fingerprints = [...new Set([...editingTemplateFingerprints, currentFingerprint].filter(Boolean))].slice(-12);
@@ -4862,7 +4968,7 @@ async function confirmSaveTemplate() {
     try {
       if (String(editingTemplateId).startsWith('local_')) await updateLocalTemplate(editingTemplateId, name, slots);
       else await updateTemplateInSupabase(editingTemplateId, name, slots);
-      showStatus(`Plantilla “${name}” actualizada`, 'success');
+      showStatus(`Plantilla “${name}” actualizada${previewSaved ? ' · vista previa guardada' : ''}`, 'success');
     } catch (err) {
       showStatus(err.message || 'No se pudo actualizar la plantilla', 'error');
       return;
@@ -4870,10 +4976,10 @@ async function confirmSaveTemplate() {
   } else {
     try {
       await saveTemplateToSupabase(name, slots);
-      showStatus(`Plantilla “${name}” compartida (${slots.length} huecos)`, 'success');
+      showStatus(`Plantilla “${name}” compartida (${slots.length} huecos)${previewSaved ? ' · vista previa guardada' : ''}`, 'success');
     } catch (err) {
       await saveTemplateLocally({ id: `local_${Date.now()}`, name, slots, createdAt: Date.now(), shared: false });
-      showStatus(`No se pudo compartir “${name}”. Queda pendiente de sincronizar`, 'error');
+      showStatus(`No se pudo compartir “${name}”. Queda pendiente de sincronizar${previewSaved ? ' · vista previa guardada' : ''}`, 'error');
     }
   }
   removeTemplateDraftSlots();
@@ -4905,18 +5011,25 @@ async function renderTemplatesList() {
   }
   list.innerHTML = visibleTemplates.map((template, index) => {
     const isLocal = String(template.id).startsWith('local_');
-    return `<div class="template-card">
-      <div class="template-card-info">
-        <strong class="template-card-name">📄 ${escapeHtml(template.name)}</strong>
-        <span class="template-card-origin">${isLocal ? 'Guardada en este equipo' : `Plantilla compartida${template.user_name ? ` · ${escapeHtml(template.user_name)}` : ''}`}</span>
-      </div>
-      <div class="template-card-actions">
-        <button class="sidebar-btn" data-template-use="${index}" title="Usar plantilla" aria-label="Usar plantilla" style="background:#2563eb;color:white;">▶</button>
-        <button class="sidebar-btn" data-template-edit="${index}" title="Editar plantilla" aria-label="Editar plantilla" style="background:#0f766e;color:white;">✎</button>
-        <button class="sidebar-btn" data-template-delete="${index}" title="Borrar plantilla" aria-label="Borrar plantilla" style="background:#6b2c2c;color:#fca5a5;">🗑</button>
-      </div>
-    </div>`;
+    const previews = getTemplatePreviewImages(template);
+    const cover = previews[0];
+    const previewButton = cover
+      ? '<button type="button" class="template-card-preview" data-template-preview="' + index + '" title="Ampliar vista previa de ' + escapeHtml(template.name) + '" aria-label="Ver PDF de ' + escapeHtml(template.name) + '"><img src="' + escapeHtml(cover.dataUrl) + '" alt=""><span>' + previews.length + ' pág.</span></button>'
+      : '<button type="button" class="template-card-preview is-empty" data-template-preview="' + index + '" title="Esta plantilla aún no tiene vista previa" aria-label="Vista previa pendiente de ' + escapeHtml(template.name) + '"><span>📄</span><small>Sin imagen</small></button>';
+    return '<div class="template-card">' + previewButton +
+      '<div class="template-card-info">' +
+        '<strong class="template-card-name">' + escapeHtml(template.name) + '</strong>' +
+        '<span class="template-card-origin">' + (isLocal ? 'Guardada en este equipo' : 'Plantilla compartida' + (template.user_name ? ' · ' + escapeHtml(template.user_name) : '')) + '</span>' +
+      '</div>' +
+      '<div class="template-card-actions">' +
+        '<button class="sidebar-btn" data-template-use="' + index + '" title="Usar plantilla" aria-label="Usar plantilla" style="background:#2563eb;color:white;">▶</button>' +
+        '<button class="sidebar-btn" data-template-edit="' + index + '" title="Editar plantilla" aria-label="Editar plantilla" style="background:#0f766e;color:white;">✎</button>' +
+        '<button class="sidebar-btn" data-template-delete="' + index + '" title="Borrar plantilla" aria-label="Borrar plantilla" style="background:#6b2c2c;color:#fca5a5;">🗑</button>' +
+      '</div></div>';
   }).join('');
+  list.querySelectorAll('[data-template-preview]').forEach(button => {
+    button.onclick = () => showTemplatePreview(visibleTemplates[Number(button.dataset.templatePreview)]);
+  });
   list.querySelectorAll('[data-template-use]').forEach(button => {
     button.onclick = () => applyTemplate(visibleTemplates[Number(button.dataset.templateUse)]);
   });
@@ -4926,7 +5039,7 @@ async function renderTemplatesList() {
   list.querySelectorAll('[data-template-delete]').forEach(button => {
     button.onclick = async () => {
       const template = visibleTemplates[Number(button.dataset.templateDelete)];
-      if (!template || !confirm(`¿Eliminar la plantilla “${template.name}”?`)) return;
+      if (!template || !confirm('¿Eliminar la plantilla “' + template.name + '”?')) return;
       try {
         await deleteTemplate(template);
         showStatus('Plantilla eliminada', 'success');
