@@ -637,7 +637,16 @@ async function notifySidepanel(message) {
 // CONTEXT MENU
 // ============================================
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(details => {
+  if (details.reason === 'update') {
+    const update = {
+      status: 'installed',
+      version: chrome.runtime.getManifest().version,
+      previousVersion: details.previousVersion || '',
+      detectedAt: Date.now()
+    };
+    void chrome.storage.local.set({ agendaStaffUpdateNotice: update });
+  }
   console.log('AGENDA STAFF v5.23.20 instalada');
   
   chrome.contextMenus.create({
@@ -646,6 +655,16 @@ chrome.runtime.onInstalled.addListener(() => {
     contexts: ["selection"]
   });
 });
+
+chrome.runtime.onUpdateAvailable.addListener(details => {
+  const update = {
+    status: 'available',
+    version: details.version,
+    detectedAt: Date.now()
+  };
+  void chrome.storage.local.set({ agendaStaffUpdateNotice: update });
+});
+
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === "sendToAgenda") {
