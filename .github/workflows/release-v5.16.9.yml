@@ -1,0 +1,44 @@
+name: Release Agenda Staff v5.16.9
+
+on:
+  push:
+    branches:
+      - release/v5.16.9
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release branch
+        uses: actions/checkout@v4
+
+      - name: Check extension version
+        run: |
+          node -e "const m=require('./manifest.json'); if(m.version!=='5.16.9'||m.version_name!=='5.16.9') { console.error('Expected manifest version 5.16.9'); process.exit(1); }"
+
+      - name: Package Chrome extension
+        run: |
+          zip -qr AGENDA_STAFF_5.16.9.zip \
+            manifest.json background.js android-bridge.js android-mobile.css \
+            candidates.css candidates.html candidates.js \
+            gmail-signature-overlay.css gmail-signature-overlay.js \
+            icons jspdf.umd.min.js mammoth.browser.min.js \
+            offscreen.html offscreen.js \
+            pdf-editor-full.css pdf-editor-full.html pdf-editor-full.js \
+            pdf-lib.min.js pdf.min.js pdf.worker.min.js \
+            screenshot-selector.js shared-utils.js \
+            sidepanel.css sidepanel.html sidepanel.js \
+            signature-crop.css signature-crop.html signature-crop.js \
+            signature-vector.js supabase-config.js
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v5.16.9 AGENDA_STAFF_5.16.9.zip \
+            --title "AGENDA STAFF v5.16.9" \
+            --target "$GITHUB_SHA" \
+            --notes-file RELEASE_NOTES_5.16.9.md
