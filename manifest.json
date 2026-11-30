@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AGENDA STAFF",
-  "version": "5.16.11",
-  "version_name": "5.16.11",
+  "version": "5.16.12",
+  "version_name": "5.16.12",
   "description": "Agenda colaborativa con autenticación, notificaciones, herramientas PDF, firmas y consulta de vacaciones",
   "permissions": [
     "sidePanel",
@@ -88,4 +88,3 @@
     ]
   }
 }
-
