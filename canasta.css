@@ -1,0 +1,62 @@
+/* Modo canasta — capa encima del editor de PDF. Todo con prefijo mc- para no chocar con el resto. */
+.mc-overlay{
+  --mc-card:#2a3242;--mc-ink:#e8ecf3;--mc-mute:#8f99ab;--mc-line:#4b5568;--mc-net:#7c8699;
+  --mc-orange:#ee6a2b;--mc-green:#22a06b;--mc-pill:#2f3747;
+  position:fixed;z-index:60;pointer-events:none;overflow:hidden;font-family:inherit;color:var(--mc-ink)}
+.mc-overlay.mc-light{--mc-card:#fff;--mc-ink:#1d1f24;--mc-mute:#7d838e;--mc-line:#c3c8d1;--mc-net:#b5bac4;--mc-pill:#e3e6ec}
+.mc-overlay svg.mc-layer{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.mc-back{z-index:1}
+/* jugador en la esquina */
+.mc-player{position:absolute;left:12px;bottom:0;height:min(210px,30%);width:auto;z-index:3;pointer-events:auto;cursor:grab;user-select:none;-webkit-user-drag:none;touch-action:none;transform-origin:50% 100%;animation:mc-idle 2.4s ease-in-out infinite;filter:drop-shadow(0 8px 10px rgba(0,0,0,.3))}
+.mc-player[hidden],.mc-tag[hidden]{display:none}
+.mc-tag{position:absolute;z-index:4;transform:translateX(-50%);background:var(--mc-card);color:var(--mc-ink);font-size:12px;font-weight:600;border-radius:999px;padding:5px 11px;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,0,0,.25);pointer-events:none}
+@keyframes mc-idle{50%{transform:translateY(-3px) scale(1.01,.99)}}
+.mc-p-carga{animation:none;transform:rotate(-5deg) scale(1.02,.96);transition:transform .2s}
+.mc-p-lanza{animation:mc-lanza .45s ease-out}
+@keyframes mc-lanza{0%{transform:rotate(-5deg) scale(1.02,.96)}35%{transform:translateY(-14px) rotate(6deg) scale(.98,1.04)}100%{transform:none}}
+.mc-p-celebra{animation:mc-celebra 1.3s ease-out}
+@keyframes mc-celebra{15%,45%{transform:translateY(-28px) rotate(-3deg)}30%,60%{transform:translateY(0)}75%{transform:translateY(-10px) rotate(2deg)}100%{transform:none}}
+.mc-p-falla{animation:mc-falla .9s ease-in-out}
+@keyframes mc-falla{20%{transform:rotate(-6deg)}40%{transform:rotate(5deg)}60%{transform:rotate(-4deg)}80%{transform:rotate(2deg)}100%{transform:none}}.mc-front{z-index:3}.mc-aim{z-index:4}
+.mc-net{transform-box:view-box}
+.mc-net.mc-swish{animation:mc-swish .6s ease-out}
+@keyframes mc-swish{30%{transform:scale(.82,1.35)}65%{transform:scale(1.05,.9)}100%{transform:none}}
+.mc-overlay.mc-over .mc-board{stroke-width:4}
+.mc-file{position:absolute;left:0;top:0;width:54px;height:68px;z-index:2;cursor:grab;pointer-events:auto;will-change:transform;touch-action:none}
+.mc-file.mc-drag{cursor:grabbing}
+.mc-doc{position:absolute;inset:0;background:var(--mc-card);border-radius:7px;clip-path:polygon(0 0,72% 0,100% 20%,100% 100%,0 100%);box-shadow:0 6px 14px rgba(0,0,0,.25);transition:transform .15s}
+.mc-file.mc-drag .mc-doc{transform:scale(1.08)}
+.mc-doc::before{content:"";position:absolute;right:0;top:0;width:28%;height:20%;background:var(--mc-line);border-bottom-left-radius:4px}
+.mc-doc i{position:absolute;left:9px;height:3px;border-radius:2px;background:var(--mc-line)}
+.mc-doc i:nth-child(1){top:18px;width:30px}.mc-doc i:nth-child(2){top:25px;width:36px}.mc-doc i:nth-child(3){top:32px;width:24px}
+.mc-badge{position:absolute;left:8px;bottom:9px;font-size:9px;font-weight:700;color:#fff;background:#e5484d;border-radius:4px;padding:2px 5px}
+.mc-label{position:absolute;top:73px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--mc-mute);white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis;transition:opacity .2s}
+.mc-file.mc-flying .mc-label{opacity:0}
+.mc-hint{position:absolute;z-index:4;font-size:13px;color:var(--mc-mute);transform:translateX(-50%);white-space:nowrap;transition:opacity .3s}
+.mc-pop{position:absolute;z-index:5;transform:translateX(-50%);font-weight:700;font-size:20px;color:var(--mc-orange);white-space:nowrap;animation:mc-pop 1s ease-out forwards}
+.mc-help{font-size:14px;color:var(--mc-green);animation-duration:1.8s}
+@keyframes mc-pop{0%{opacity:0;transform:translate(-50%,10px) scale(.6)}20%{opacity:1;transform:translate(-50%,0) scale(1.1)}100%{opacity:0;transform:translate(-50%,-40px)}}
+.mc-skip{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;pointer-events:auto;border:1px solid var(--mc-line);background:var(--mc-card);color:var(--mc-ink);font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:9px 14px;cursor:pointer}
+.mc-skip:hover{border-color:var(--mc-orange)}
+.mc-skip:focus-visible,.mc-toggle:focus-visible{outline:2px solid var(--mc-orange,#ee6a2b);outline-offset:2px}
+.mc-skip[hidden]{display:none}
+/* botón para la barra de arriba */
+.mc-toggle{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:13px;font-weight:600;color:#e8ecf3;background:#2b3445;border:1px solid #3a4558;border-radius:6px;padding:7px 12px;cursor:pointer;transition:background .2s,border-color .2s}
+.mc-toggle:hover{border-color:#e0312f}
+.mc-toggle[aria-pressed="true"]{background:#e0312f;border-color:#e0312f;color:#fff}
+.mc-toggle svg{width:15px;height:15px}
+.mc-fichado{position:fixed;z-index:2147483000;pointer-events:none;transform:translate(-50%,-50%);
+  font-family:inherit;font-weight:800;font-size:clamp(26px,3.8vw,48px);line-height:1.05;letter-spacing:.01em;text-align:center;
+  color:#fff;background:#e0312f;border-radius:18px;text-transform:uppercase;padding:.35em .7em;max-width:90vw;text-wrap:balance;
+  box-shadow:0 18px 50px rgba(224,49,47,.45),0 4px 14px rgba(0,0,0,.3);animation:mc-fichado 2.2s cubic-bezier(.2,.9,.3,1.2) forwards}
+@keyframes mc-fichado{0%{opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(-6deg)}
+  15%{opacity:1;transform:translate(-50%,-50%) scale(1.08) rotate(-2deg)}
+  25%{transform:translate(-50%,-50%) scale(1) rotate(-2deg)}
+  80%{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-2deg)}
+  100%{opacity:0;transform:translate(-50%,-60%) scale(.96) rotate(-2deg)}}
+@media (prefers-reduced-motion:reduce){.mc-net.mc-swish,.mc-pop,.mc-player{animation:none}.mc-fichado{animation:mc-fade-only 2.2s forwards}}
+@keyframes mc-fade-only{0%,80%{opacity:1}100%{opacity:0}}
+
+/* Botón compacto: deja solo el balón en la barra superior. */
+.mc-toggle.toolbar-btn{width:36px;min-width:36px;height:36px;padding:8px;justify-content:center;gap:0;flex:none}
+.mc-toggle.toolbar-btn svg{width:18px;height:18px}

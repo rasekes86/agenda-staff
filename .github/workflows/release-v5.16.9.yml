@@ -33,6 +33,7 @@ jobs:
             icons jspdf.umd.min.js mammoth.browser.min.js \
             offscreen.html offscreen.js \
             pdf-editor-full.css pdf-editor-full.html pdf-editor-full.js \
+            canasta.css canasta.js jugador.png \
             pdf-lib.min.js pdf.min.js pdf.worker.min.js \
             screenshot-selector.js shared-utils.js \
             sidepanel.css sidepanel.html sidepanel.js \

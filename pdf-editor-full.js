@@ -853,6 +853,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Restore the preferred colour theme.
   applyLightMode(localStorage.getItem('pe_lightMode') === 'true');
+  if (window.ModoCanasta && !canastaMode) {
+    canastaMode = window.ModoCanasta.init({
+      root: '#canvasArea',
+      dropzone: '#uploadArea',
+      inputSelector: '#fileInput, #multiFileInput',
+      onFiles: files => handleMultipleFiles(files),
+      playerSrc: window.chrome?.runtime?.getURL?.('jugador.png') || null,
+      light: lightModeActive
+    });
+    const lightModeButton = $('btnToggleLightMode');
+    if (lightModeButton?.parentElement) lightModeButton.parentElement.insertBefore(canastaMode.button, lightModeButton);
+  }
   
   showStatus('Carga uno o más PDFs para comenzar');
 });
@@ -6953,10 +6965,12 @@ function uploadTemplateSignature(page, index, name) {
 // LIGHT MODE
 // ============================================
 let lightModeActive = false;
+let canastaMode = null;
 
 function applyLightMode(active) {
   lightModeActive = Boolean(active);
   document.body.classList.toggle('light-mode', lightModeActive);
+  canastaMode?.setLight(lightModeActive);
   const btn = $('btnToggleLightMode');
   if (btn) {
     btn.classList.toggle('primary', lightModeActive);
