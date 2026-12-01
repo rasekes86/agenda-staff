@@ -918,6 +918,23 @@ function setupListeners() {
   });
   
   $('btnLogout').addEventListener('click', handleLogout);
+  const eguzButton = $('btnToggleEguz');
+  const eguzLabel = $('eguzToggleLabel');
+  const refreshEguzToggle = async () => {
+    const stored = await chrome.storage.sync.get({ enabled: false });
+    eguzButton.setAttribute('aria-pressed', String(Boolean(stored.enabled)));
+    eguzLabel.textContent = stored.enabled ? 'Eguz está activado' : 'Eguz está desactivado';
+    eguzButton.title = stored.enabled ? 'Desactivar Eguz en las páginas' : 'Activar Eguz en las páginas';
+  };
+  void refreshEguzToggle();
+  eguzButton.addEventListener('click', async () => {
+    const stored = await chrome.storage.sync.get({ enabled: false });
+    await chrome.storage.sync.set({ enabled: !stored.enabled });
+    await refreshEguzToggle();
+  });
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === 'sync' && changes.enabled) void refreshEguzToggle();
+  });
   
   // Add event button
   $('btnAddEvent').addEventListener('click', () => openModal());

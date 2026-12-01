@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AGENDA STAFF",
-  "version": "5.16.13",
-  "version_name": "5.16.13",
+  "version": "5.16.15",
+  "version_name": "5.16.15",
   "description": "Agenda colaborativa con autenticación, notificaciones, herramientas PDF, firmas y consulta de vacaciones",
   "permissions": [
     "sidePanel",
@@ -36,6 +36,16 @@
       ],
       "css": [
         "gmail-signature-overlay.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "mascota/content.js"
       ],
       "run_at": "document_idle"
     }
@@ -74,7 +84,9 @@
         "signature-vector.js",
         "supabase-config.js",
         "offscreen.html",
-        "offscreen.js"
+        "offscreen.js",
+        "mascota/frames.json",
+        "mascota/sprites/*.webp"
       ],
       "matches": [
         "<all_urls>"

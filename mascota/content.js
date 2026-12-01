@@ -2,14 +2,20 @@
   if (window.top !== window || window.__eguzFox) return;
   window.__eguzFox = true;
 
-  const DEFAULTS = { enabled: true, size: 1, sleepAfter: 60, disabledSites: [] };
+  const DEFAULTS = { enabled: false, size: 0.72, sleepAfter: 30, disabledSites: [] };
   const BASE = 0.5;          // sprites are stored at 2x; this keeps them sharp
   const host = location.hostname;
   const url = (p) => chrome.runtime.getURL(p);
 
   let settings = { ...DEFAULTS };
-  let data, root, img, bubble, wrap;
+  let data, dataPromise, root, img, bubble, wrap;
   let running = false;
+  let rafId = null;
+  let lastPaint = 0;
+  let visibilityHandler = null;
+  let fullscreenHandler = null;
+  const FRAME_INTERVAL = 1000 / 30;
+  const activityEvents = ['mousemove', 'keydown', 'scroll', 'pointerdown'];
 
   // ---------- state ----------
   const fox = {
@@ -23,38 +29,42 @@
 
   // ---------- setup ----------
   async function init() {
-    data = await fetch(url('frames.json')).then((r) => r.json());
-    preload();
     const stored = await chrome.storage.sync.get(DEFAULTS);
     settings = { ...DEFAULTS, ...stored };
-    chrome.storage.onChanged.addListener((ch) => {
-      for (const k in ch) settings[k] = ch[k].newValue;
-      apply();
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== 'sync') return;
+      for (const key of Object.keys(changes)) settings[key] = changes[key].newValue;
+      void apply();
     });
-    chrome.runtime.onMessage.addListener((msg) => {
-      if (!running) return;
-      if (msg.cmd === 'wave') wake(() => setState('wave'));
-      if (msg.cmd === 'sleep') goToSleep();
-      if (msg.cmd === 'peek') wake(() => setState('peek'));
-      if (msg.cmd === 'jump') wake(() => hop());
-    });
-    ['mousemove', 'keydown', 'scroll', 'pointerdown'].forEach((ev) =>
-      window.addEventListener(ev, onUserActivity, { passive: true, capture: true })
-    );
-    document.addEventListener('fullscreenchange', () => {
-      if (wrap) wrap.style.display = document.fullscreenElement ? 'none' : '';
-    });
-    apply();
+    await apply();
   }
 
-  function preload() {
-    Object.keys(data.sizes).forEach((n) => { const i = new Image(); i.src = url(`sprites/${n}.webp`); });
+  async function ensureFrames() {
+    if (data) return data;
+    if (!dataPromise) {
+      dataPromise = fetch(url('mascota/frames.json'))
+        .then((response) => {
+          if (!response.ok) throw new Error('No se pudieron cargar los datos de Eguz.');
+          return response.json();
+        })
+        .catch((error) => { dataPromise = null; throw error; });
+    }
+    data = await dataPromise;
+    return data;
   }
 
-  function apply() {
+  async function apply() {
     const on = settings.enabled && !settings.disabledSites.includes(host);
-    if (on && !running) mount();
-    if (!on && running) unmount();
+    if (!on) {
+      if (running) unmount();
+      return;
+    }
+    try {
+      await ensureFrames();
+      if (!running && settings.enabled && !settings.disabledSites.includes(host)) mount();
+    } catch (error) {
+      console.warn('[Eguz]', error);
+    }
   }
 
   function mount() {
@@ -78,16 +88,45 @@
     bubble = root.querySelector('.bubble');
     document.documentElement.appendChild(wrap);
     attachPointer();
+    activityEvents.forEach((eventName) =>
+      window.addEventListener(eventName, onUserActivity, { passive: true, capture: true })
+    );
+    visibilityHandler = () => {
+      if (!running) return;
+      if (document.hidden) {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rafId = null;
+      } else if (rafId === null) {
+        last = performance.now();
+        lastPaint = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener('visibilitychange', visibilityHandler);
+    fullscreenHandler = () => {
+      if (wrap) wrap.style.display = document.fullscreenElement ? 'none' : '';
+    };
+    document.addEventListener('fullscreenchange', fullscreenHandler);
     fox.x = Math.min(innerWidth - 120, 120 + Math.random() * 300);
     fox.lastActive = performance.now();
     setState('idle');
     running = true;
     last = performance.now();
-    requestAnimationFrame(tick);
+    lastPaint = 0;
+    if (!document.hidden) rafId = requestAnimationFrame(tick);
   }
 
   function unmount() {
     running = false;
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    rafId = null;
+    activityEvents.forEach((eventName) =>
+      window.removeEventListener(eventName, onUserActivity, { capture: true })
+    );
+    if (visibilityHandler) document.removeEventListener('visibilitychange', visibilityHandler);
+    if (fullscreenHandler) document.removeEventListener('fullscreenchange', fullscreenHandler);
+    visibilityHandler = null;
+    fullscreenHandler = null;
     wrap && wrap.remove();
     wrap = null;
   }
@@ -199,12 +238,14 @@
   // ---------- loop ----------
   let last = 0;
   function tick(now) {
-    if (!running) return;
+    if (!running || document.hidden) { rafId = null; return; }
+    rafId = requestAnimationFrame(tick);
+    if (now - lastPaint < FRAME_INTERVAL) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    lastPaint = now;
     update(dt, now);
     render();
-    requestAnimationFrame(tick);
   }
 
   function update(dt, now) {
@@ -280,7 +321,7 @@
 
   function render() {
     const name = frameName();
-    const src = url(`sprites/${name}.webp`);
+    const src = url(`mascota/sprites/${name}.webp`);
     if (img.dataset.src !== src) { img.src = src; img.dataset.src = src; }
     const [w, h] = data.sizes[name];
     const s = scale();
