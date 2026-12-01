@@ -3,13 +3,19 @@
   window.__eguzFox = true;
 
   const DEFAULTS = { enabled: false, size: 0.72, sleepAfter: 30, disabledSites: [] };
+  const ALLOWED_EMAIL = 'eguzkine.urrejola@workout-events.com';
   const BASE = 0.5;          // sprites are stored at 2x; this keeps them sharp
   const host = location.hostname;
   const url = (p) => chrome.runtime.getURL(p);
+  const sessionIsValid = (session) => {
+    const expiresAt = Number(session?.expires_at || 0);
+    return Boolean(session?.access_token && (!expiresAt || expiresAt > Math.floor(Date.now() / 1000)));
+  };
 
   let settings = { ...DEFAULTS };
   let data, dataPromise, root, img, bubble, wrap;
   let running = false;
+  let isAllowedUser = false;
   let rafId = null;
   let lastPaint = 0;
   let visibilityHandler = null;
@@ -28,10 +34,29 @@
   const FPS = { idle: 3, walk: 10, wave: 6, jump: 1, peek: 4, sit: 1, liedown: 8, snooze: 3, curl: 3 };
 
   // ---------- setup ----------
+  async function refreshUserAccess() {
+    const stored = await chrome.storage.local.get(['session', 'user']);
+    isAllowedUser = Boolean(
+      sessionIsValid(stored.session) &&
+      String(stored.user?.email || '').trim().toLowerCase() === ALLOWED_EMAIL
+    );
+  }
+
   async function init() {
-    const stored = await chrome.storage.sync.get(DEFAULTS);
+    const [local, stored] = await Promise.all([
+      chrome.storage.local.get(['session', 'user']),
+      chrome.storage.sync.get(DEFAULTS),
+    ]);
+    isAllowedUser = Boolean(
+      sessionIsValid(local.session) &&
+      String(local.user?.email || '').trim().toLowerCase() === ALLOWED_EMAIL
+    );
     settings = { ...DEFAULTS, ...stored };
     chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName === 'local' && (changes.user || changes.session)) {
+        void refreshUserAccess().then(apply);
+        return;
+      }
       if (areaName !== 'sync') return;
       for (const key of Object.keys(changes)) settings[key] = changes[key].newValue;
       void apply();
@@ -54,14 +79,14 @@
   }
 
   async function apply() {
-    const on = settings.enabled && !settings.disabledSites.includes(host);
+    const on = isAllowedUser && settings.enabled && !settings.disabledSites.includes(host);
     if (!on) {
       if (running) unmount();
       return;
     }
     try {
       await ensureFrames();
-      if (!running && settings.enabled && !settings.disabledSites.includes(host)) mount();
+      if (!running && isAllowedUser && settings.enabled && !settings.disabledSites.includes(host)) mount();
     } catch (error) {
       console.warn('[Eguz]', error);
     }

@@ -377,6 +377,15 @@ let selectedElement = null;
 
 // DOM
 const $ = id => document.getElementById(id);
+const EGUZ_ALLOWED_EMAIL = 'eguzkine.urrejola@workout-events.com';
+
+async function hasEguzAccess() {
+  const stored = await chrome.storage.local.get(['session', 'user']);
+  const session = stored.session;
+  const expiresAt = Number(session?.expires_at || 0);
+  const sessionIsValid = Boolean(session?.access_token && (!expiresAt || expiresAt > Math.floor(Date.now() / 1000)));
+  return Boolean(sessionIsValid && String(stored.user?.email || '').trim().toLowerCase() === EGUZ_ALLOWED_EMAIL);
+}
 const daysList = $('daysList');
 const modalOverlay = $('modalOverlay');
 const toast = $('toast');
@@ -921,6 +930,9 @@ function setupListeners() {
   const eguzButton = $('btnToggleEguz');
   const eguzLabel = $('eguzToggleLabel');
   const refreshEguzToggle = async () => {
+    const allowed = await hasEguzAccess();
+    eguzButton.hidden = !allowed;
+    if (!allowed) return;
     const stored = await chrome.storage.sync.get({ enabled: false });
     eguzButton.setAttribute('aria-pressed', String(Boolean(stored.enabled)));
     eguzLabel.textContent = stored.enabled ? 'Eguz está activado' : 'Eguz está desactivado';
@@ -928,12 +940,19 @@ function setupListeners() {
   };
   void refreshEguzToggle();
   eguzButton.addEventListener('click', async () => {
+    if (!await hasEguzAccess()) {
+      eguzButton.hidden = true;
+      return;
+    }
     const stored = await chrome.storage.sync.get({ enabled: false });
     await chrome.storage.sync.set({ enabled: !stored.enabled });
     await refreshEguzToggle();
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === 'sync' && changes.enabled) void refreshEguzToggle();
+    if ((areaName === 'sync' && changes.enabled) ||
+        (areaName === 'local' && (changes.user || changes.session))) {
+      void refreshEguzToggle();
+    }
   });
   
   // Add event button

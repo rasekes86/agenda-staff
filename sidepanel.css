@@ -4809,3 +4809,5 @@ body {
 .btn-eguz-toggle{width:100%;display:flex;align-items:center;gap:8px;padding:8px;border:0;background:transparent;color:var(--txt);font-size:12px;text-align:left;cursor:pointer;border-radius:4px}
 .btn-eguz-toggle:hover{background:var(--bg3)}
 .btn-eguz-toggle[aria-pressed="true"]{color:var(--succ)}
+
+.btn-eguz-toggle[hidden]{display:none!important}
