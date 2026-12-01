@@ -4,6 +4,7 @@ const PROVINCES = [
 ];
 const state = { token: null, page: 1, total: 0, pages: 1, candidates: [], busy: false };
 let activeCvObjectUrl = null;
+let selectedExportTags = [];
 const $ = (id) => document.getElementById(id);
 
 function setStatus(message, kind = '') {
@@ -113,8 +114,18 @@ function renderResults() {
   }
   for (const candidate of state.candidates) {
     const row = document.createElement('tr');
+    const nameCell = document.createElement('td');
+    const nameButton = document.createElement('button');
+    nameButton.type = 'button';
+    nameButton.className = 'candidate-name-link';
+    nameButton.textContent = String(candidate.name || 'Sin nombre');
+    nameButton.title = 'Ver experiencia de ' + String(candidate.name || 'este candidato');
+    nameButton.setAttribute('aria-label', 'Ver experiencia de ' + String(candidate.name || 'este candidato'));
+    nameButton.addEventListener('click', () => showExperience(candidate));
+    nameCell.append(nameButton);
+    row.append(nameCell);
     for (const [value, muted] of [
-      [candidate.name, false], [candidate.phone || '—', !candidate.phone], [candidate.email || '—', !candidate.email],
+      [candidate.phone || '—', !candidate.phone], [candidate.email || '—', !candidate.email],
       [candidate.latestJob || '—', !candidate.latestJob], [candidate.exportedAt ? 'Sí' : 'No', !candidate.exportedAt],
     ]) {
       const cell = document.createElement('td');
@@ -138,6 +149,107 @@ function renderResults() {
     body.append(row);
   }
   $('pageLabel').textContent = `Página ${state.page} de ${state.pages}`;
+}
+
+function findExperienceValue(candidate) {
+  const keys = [
+    'experience', 'experiences', 'experienceText', 'experience_text', 'experienceSummary', 'experience_summary',
+    'experienceDetails', 'experience_details', 'professionalExperience', 'professional_experience',
+    'workExperience', 'work_experience', 'workHistory', 'work_history', 'jobHistory', 'job_history',
+    'employmentHistory', 'employment_history', 'experienceHistory', 'experience_history', 'jobExperience',
+    'experiencia', 'experiencias', 'experienciaLaboral', 'experiencia_laboral',
+  ];
+  const sources = [candidate, candidate?.profile, candidate?.details, candidate?.data].filter(value => value && typeof value === 'object');
+  for (const source of sources) {
+    for (const key of keys) {
+      const value = source[key];
+      if (typeof value === 'string' && value.trim()) return value.trim();
+      if (Array.isArray(value) && value.length) return value;
+      if (value && typeof value === 'object' && Object.keys(value).length) return value;
+    }
+  }
+  return null;
+}
+
+function experienceToText(value, depth = 0) {
+  if (depth > 4 || value == null) return '';
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+      try { return experienceToText(JSON.parse(trimmed), depth + 1); } catch (_) {}
+    }
+    return trimmed;
+  }
+  if (typeof value === 'number') return String(value);
+  if (Array.isArray(value)) {
+    return value.map(item => experienceToText(item, depth + 1)).filter(Boolean).join('\n\n');
+  }
+  if (typeof value !== 'object') return '';
+
+  for (const key of ['items', 'entries', 'experiences', 'history', 'jobs', 'positions', 'workHistory', 'records']) {
+    if (Array.isArray(value[key])) return experienceToText(value[key], depth + 1);
+  }
+
+  const pick = keys => {
+    for (const key of keys) {
+      const entry = value[key];
+      if (typeof entry === 'string' || typeof entry === 'number') {
+        const text = String(entry).trim();
+        if (text) return text;
+      }
+    }
+    return '';
+  };
+  const position = pick(['position', 'jobTitle', 'job_title', 'title', 'role', 'puesto', 'cargo', 'profession']);
+  const company = pick(['company', 'employer', 'organization', 'empresa', 'compañía']);
+  const start = pick(['startDate', 'start_date', 'from', 'since', 'fechaInicio', 'fecha_inicio']);
+  const end = pick(['endDate', 'end_date', 'to', 'until', 'fechaFin', 'fecha_fin']);
+  const period = [start, end].filter(Boolean).join(' – ') || (start ? start + ' – Actualidad' : '');
+  const description = pick(['description', 'summary', 'details', 'responsibilities', 'descripcion', 'descripción']);
+  const lines = [];
+  if (position) lines.push(position);
+  if (company) lines.push(company);
+  if (period) lines.push(period);
+  if (description) lines.push(description);
+  if (lines.length) return lines.join('\n');
+
+  const ignored = new Set(['id', 'candidateId', 'candidate_id', 'url', 'cvPdfLink']);
+  return Object.entries(value)
+    .filter(([key, entry]) => !ignored.has(key) && (typeof entry === 'string' || typeof entry === 'number') && String(entry).trim())
+    .map(([key, entry]) => key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ') + ': ' + String(entry).trim())
+    .join('\n');
+}
+
+function showExperience(candidate) {
+  const dialog = $('experienceDialog');
+  const details = $('experienceDetails');
+  $('experienceDialogTitle').textContent = candidate.name ? 'Experiencia · ' + candidate.name : 'Experiencia profesional';
+  details.replaceChildren();
+
+  const experience = experienceToText(findExperienceValue(candidate));
+  if (experience) {
+    const text = document.createElement('p');
+    text.className = 'experience-text';
+    text.textContent = experience;
+    details.append(text);
+  } else {
+    const message = document.createElement('p');
+    message.className = 'experience-empty';
+    message.textContent = 'Este resultado no incluye un historial de experiencia detallado.';
+    details.append(message);
+    if (candidate.latestJob) {
+      const section = document.createElement('section');
+      section.className = 'experience-fallback';
+      const heading = document.createElement('h3');
+      heading.textContent = 'Última oferta relacionada';
+      const value = document.createElement('p');
+      value.textContent = String(candidate.latestJob);
+      section.append(heading, value);
+      details.append(section);
+    }
+  }
+  dialog.showModal();
 }
 
 async function previewCv(candidate) {
@@ -176,6 +288,66 @@ async function previewCv(candidate) {
   }
 }
 
+function splitExportTags(value) {
+  return String(value || '').split(/[,;\n]+/).map(tag => tag.trim()).filter(Boolean);
+}
+
+function uniqueExportTags(values) {
+  const seen = new Set();
+  return values.filter(tag => {
+    const key = tag.toLocaleLowerCase('es-ES');
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function collectExportTags() {
+  return uniqueExportTags([...selectedExportTags, ...splitExportTags($('exportTags')?.value)]);
+}
+
+function renderExportTagChips() {
+  const container = $('exportTagChips');
+  if (!container) return;
+  container.replaceChildren();
+  selectedExportTags.forEach((tag, index) => {
+    const chip = document.createElement('span');
+    chip.className = 'tag-chip';
+    const label = document.createElement('span');
+    label.textContent = tag;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'tag-chip-remove';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', 'Eliminar tag ' + tag);
+    remove.addEventListener('click', () => {
+      selectedExportTags.splice(index, 1);
+      renderExportTagChips();
+      updateFilename();
+    });
+    chip.append(label, remove);
+    container.append(chip);
+  });
+}
+
+function commitPendingExportTags() {
+  selectedExportTags = uniqueExportTags([...selectedExportTags, ...splitExportTags($('exportTags')?.value)]);
+  if ($('exportTags')) $('exportTags').value = '';
+  renderExportTagChips();
+  updateFilename();
+}
+
+function handleExportTagInput(event) {
+  const input = event.currentTarget;
+  const parts = input.value.split(/[,;\n]/);
+  if (parts.length > 1) {
+    selectedExportTags = uniqueExportTags([...selectedExportTags, ...parts.slice(0, -1).map(tag => tag.trim())]);
+    input.value = parts[parts.length - 1];
+    renderExportTagChips();
+  }
+  updateFilename();
+}
+
 function filenamePart(value) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -183,7 +355,7 @@ function filenamePart(value) {
 
 function updateFilename() {
   const province = filenamePart($('exportProvince').value) || 'provincia';
-  const tags = filenamePart($('exportTags').value);
+  const tags = collectExportTags().map(filenamePart).filter(Boolean).join('_');
   $('filenamePreview').textContent = `Nombre: ${['bbdd', province, tags].filter(Boolean).join('_')}.xlsx`;
 }
 
@@ -192,7 +364,7 @@ async function downloadExcel(event) {
   if (!$('exportForm').reportValidity() || state.busy) return;
   const province = $('exportProvince').value.trim();
   const observations = $('exportObservations').value.trim();
-  const tags = $('exportTags').value.trim();
+  const tags = collectExportTags().join(', ');
   const button = $('confirmExport');
   state.busy = true;
   button.disabled = true;
@@ -241,8 +413,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('exportForm').addEventListener('submit', downloadExcel);
   $('cancelExport').addEventListener('click', () => $('exportDialog').close());
   $('exportProvince').addEventListener('input', updateFilename);
-  $('exportTags').addEventListener('input', updateFilename);
+  $('exportTags').addEventListener('input', handleExportTagInput);
+  $('exportTags').addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ',' || event.key === ';') {
+      event.preventDefault();
+      commitPendingExportTags();
+    }
+  });
+  $('exportTags').addEventListener('blur', () => {
+    if ($('exportTags').value.trim()) commitPendingExportTags();
+  });
   $('excludeExported').addEventListener('change', () => { state.page = 1; void searchCandidates(); });
+  $('closeExperience').addEventListener('click', () => $('experienceDialog').close());
   $('closeCv').addEventListener('click', () => $('cvDialog').close());
   $('cvDialog').addEventListener('close', () => {
     $('cvFrame').src = 'about:blank';
