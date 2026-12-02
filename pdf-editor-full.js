@@ -867,6 +867,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   
   showStatus('Carga uno o más PDFs para comenzar');
+
+  // Abre directamente una herramienta (p. ej. ?tool=merge) cuando lo pide Workí desde el panel lateral.
+  const requestedTool = new URLSearchParams(location.search).get('tool');
+  if (requestedTool && /^[A-Za-z]+$/.test(requestedTool)) {
+    document.querySelector(`.tool-tab[data-tool="${requestedTool}"]`)?.click();
+  }
 });
 
 window.addEventListener('agenda-android-session', event => {
@@ -5907,6 +5913,11 @@ async function fillTemplatePeople(rawText) {
   const missingText = missingSignatures.length ? ` · Sin firma: ${missingSignatures.join(', ')}` : '';
   const datesText = datesFilled ? ` · ${datesFilled} fechas` : '';
   showStatus(`${namesFilled} nombres · ${dniFilled} DNI · ${signaturesFilled} firmas${datesText}${missingText}`, missingSignatures.length ? 'error' : 'success');
+  // Monedas W: un documento colectivo rellenado suma 1 moneda.
+  if (namesFilled && window.WorkiMonedas) {
+    void window.WorkiMonedas.add({ coins: 1, mode: 'colectivo', template: activeDoc.activeTemplate?.name, people: people.length, missing: missingSignatures.length, failed: 0 });
+    window.WorkiMonedas.celebrate(1);
+  }
 }
 
 function signatureMatchKey(value) {
@@ -6767,12 +6778,14 @@ function showIndividualGenerationReport(generated, missing, failed, zipName = ''
   overlay.innerHTML = `<div class="modal individual-generation-modal">
     <h3>✅ Proceso finalizado</h3>
     <div class="individual-result-summary"><strong>${generated}</strong><span>PDF generados</span></div>
+    ${generated && window.WorkiMonedas ? `<div class="worki-coins-earned"><img src="worki-moneda.png" alt=""><span>+${generated} ${generated === 1 ? 'moneda W' : 'monedas W'} para el campeonato</span></div>` : ''}
     ${zipName ? `<p>Se ha descargado <strong>${escapeHtml(zipName)}</strong>.</p>` : ''}
     ${missing.length ? `<div class="individual-missing-list"><strong>⚠ Sin documento por no tener firma (${missing.length})</strong><ul>${missingItems}</ul></div>` : '<p class="individual-all-generated">✓ Todos los documentos se han generado correctamente.</p>'}
     ${failed.length ? `<div class="individual-failed-list"><strong>Errores durante la generación (${failed.length})</strong><ul>${failedItems}</ul></div>` : ''}
     <div class="modal-actions"><button class="btn-add" data-close>Cerrar</button></div>
   </div>`;
   document.body.appendChild(overlay);
+  if (generated) window.WorkiMonedas?.celebrate(generated);
   const close = () => overlay.remove();
   overlay.querySelector('[data-close]').onclick = close;
   overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
@@ -6932,6 +6945,10 @@ async function generateIndividualTemplatePdfs(rawText) {
         setTimeout(() => URL.revokeObjectURL(reportDownload.url), 10000);
       }
       setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+    // Monedas W: cada PDF bien generado suma 1 moneda.
+    if (generatedFiles.length && window.WorkiMonedas) {
+      void window.WorkiMonedas.add({ coins: generatedFiles.length, mode: 'individual', template: activeDoc.activeTemplate?.name, people: people.length, missing: missing.length, failed: failed.length });
     }
     showIndividualGenerationReport(generatedFiles.length, missing, failed, downloadedName);
   } catch (error) {
