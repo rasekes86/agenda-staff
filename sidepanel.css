@@ -4813,3 +4813,4 @@ body {
 .btn-eguz-toggle[hidden]{display:none!important}
 
 .eguz-help{display:block;color:var(--txt2);font-size:10px;line-height:1.35;padding:0 8px 4px}
+.eguz-help[hidden]{display:none!important}

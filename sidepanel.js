@@ -951,9 +951,11 @@ function setupListeners() {
   $('btnLogout').addEventListener('click', handleLogout);
   const eguzButton = $('btnToggleEguz');
   const eguzLabel = $('eguzToggleLabel');
+  const eguzHelp = $('eguzHelp');
   const refreshEguzToggle = async () => {
     const state = await chrome.runtime.sendMessage({ type: 'EGUZ_GET_CONTROL_STATE' });
     eguzButton.hidden = !state?.authorized;
+    if (eguzHelp) eguzHelp.hidden = !state?.authorized;
     if (!state?.authorized) return;
     const pinnedHere = state.enabled && state.windowId != null && state.pinnedWindowId === state.windowId;
     const pinnedElsewhere = state.enabled && state.pinnedWindowId != null && !pinnedHere;

@@ -8311,6 +8311,9 @@ function replaceEdgeBackgroundWithWhite(imageData, width, height, threshold) {
     bin.b += pixels[index + 2];
     bins.set(key, bin);
   };
+
+  // Sample all four borders. Keeping several frequent tones handles shadows
+  // and uneven lighting better than comparing the whole photo to one average.
   for (let x = 0; x < width; x += sampleStep) {
     addSample(x * 4);
     addSample(((height - 1) * width + x) * 4);
@@ -8319,25 +8322,45 @@ function replaceEdgeBackgroundWithWhite(imageData, width, height, threshold) {
     addSample((y * width) * 4);
     addSample((y * width + width - 1) * 4);
   }
-  const dominant = [...bins.values()].sort((a, b) => b.count - a.count)[0];
-  if (!dominant) return;
-  const bgR = dominant.r / dominant.count;
-  const bgG = dominant.g / dominant.count;
-  const bgB = dominant.b / dominant.count;
-  const distanceToBackground = pixelIndex => {
+
+  const sortedBins = [...bins.values()].sort((a, b) => b.count - a.count);
+  if (!sortedBins.length) return;
+  const backgroundPalette = [];
+  const paletteSeparationSquared = Math.pow(Math.max(18, threshold * 0.45), 2);
+  for (const bin of sortedBins) {
+    const color = { r: bin.r / bin.count, g: bin.g / bin.count, b: bin.b / bin.count };
+    const tooSimilar = backgroundPalette.some(candidate => {
+      const dr = color.r - candidate.r, dg = color.g - candidate.g, db = color.b - candidate.b;
+      return dr * dr + dg * dg + db * db < paletteSeparationSquared;
+    });
+    if (!tooSimilar) backgroundPalette.push(color);
+    if (backgroundPalette.length >= 5) break;
+  }
+
+  const distanceToBackgroundSquared = pixelIndex => {
     const offset = pixelIndex * 4;
-    const dr = pixels[offset] - bgR;
-    const dg = pixels[offset + 1] - bgG;
-    const db = pixels[offset + 2] - bgB;
-    return Math.sqrt(dr * dr + dg * dg + db * db);
+    let closest = Infinity;
+    for (const color of backgroundPalette) {
+      const dr = pixels[offset] - color.r;
+      const dg = pixels[offset + 1] - color.g;
+      const db = pixels[offset + 2] - color.b;
+      const distance = dr * dr + dg * dg + db * db;
+      if (distance < closest) closest = distance;
+    }
+    return closest;
   };
+
   const total = width * height;
   const mask = new Uint8Array(total);
   const queue = new Int32Array(total);
   let head = 0;
   let tail = 0;
+  const seedLimitSquared = Math.pow(threshold * 1.15, 2);
+  const strongLimitSquared = threshold * threshold;
+  const softLimitSquared = Math.pow(threshold * 1.4, 2);
+  const localLimitSquared = Math.pow(threshold * 0.42, 2);
   const seed = index => {
-    if (!mask[index] && distanceToBackground(index) <= threshold * 1.15) {
+    if (!mask[index] && distanceToBackgroundSquared(index) <= seedLimitSquared) {
       mask[index] = 1;
       queue[tail++] = index;
     }
@@ -8350,29 +8373,33 @@ function replaceEdgeBackgroundWithWhite(imageData, width, height, threshold) {
     seed(y * width);
     seed(y * width + width - 1);
   }
+
   while (head < tail) {
     const index = queue[head++];
     const x = index % width;
+    const sourceOffset = index * 4;
     const neighbors = [];
     if (x > 0) neighbors.push(index - 1);
     if (x + 1 < width) neighbors.push(index + 1);
     if (index >= width) neighbors.push(index - width);
     if (index + width < total) neighbors.push(index + width);
-    const sourceOffset = index * 4;
+
     for (const neighbor of neighbors) {
       if (mask[neighbor]) continue;
       const offset = neighbor * 4;
       const dr = pixels[offset] - pixels[sourceOffset];
       const dg = pixels[offset + 1] - pixels[sourceOffset + 1];
       const db = pixels[offset + 2] - pixels[sourceOffset + 2];
-      const localDistance = Math.sqrt(dr * dr + dg * dg + db * db);
-      const backgroundDistance = distanceToBackground(neighbor);
-      if (backgroundDistance <= threshold || (backgroundDistance <= threshold * 1.4 && localDistance <= threshold * 0.42)) {
+      const localDistanceSquared = dr * dr + dg * dg + db * db;
+      const backgroundDistanceSquared = distanceToBackgroundSquared(neighbor);
+      if (backgroundDistanceSquared <= strongLimitSquared ||
+          (backgroundDistanceSquared <= softLimitSquared && localDistanceSquared <= localLimitSquared)) {
         mask[neighbor] = 1;
         queue[tail++] = neighbor;
       }
     }
   }
+
   for (let index = 0; index < total; index++) {
     if (!mask[index]) continue;
     const offset = index * 4;
