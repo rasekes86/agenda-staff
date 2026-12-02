@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AGENDA STAFF",
-  "version": "5.16.13",
-  "version_name": "5.16.13",
+  "version": "5.16.20",
+  "version_name": "5.16.20",
   "description": "Agenda colaborativa con autenticación, notificaciones, herramientas PDF, firmas y consulta de vacaciones",
   "permissions": [
     "sidePanel",
@@ -18,7 +18,8 @@
     "https://iugutcsukxkxlgpkmzxt.supabase.co/*",
     "https://workout-events.com/*",
     "https://jobtoday-candidatos.rasekes.chatgpt.site/*",
-    "<all_urls>"
+    "<all_urls>",
+    "https://staticimgly.com/*"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"
@@ -36,6 +37,16 @@
       ],
       "css": [
         "gmail-signature-overlay.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "mascota/content.js"
       ],
       "run_at": "document_idle"
     }
@@ -74,7 +85,11 @@
         "signature-vector.js",
         "supabase-config.js",
         "offscreen.html",
-        "offscreen.js"
+        "offscreen.js",
+        "mascota/frames.json",
+        "mascota/sprites/*.webp",
+        "clearcut/dist/*",
+        "clearcut/dist/assets/*"
       ],
       "matches": [
         "<all_urls>"
@@ -86,5 +101,13 @@
     "scopes": [
       "https://www.googleapis.com/auth/spreadsheets.readonly"
     ]
+  },
+  "sandbox": {
+    "pages": [
+      "clearcut/dist/engine.html"
+    ]
+  },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://staticimgly.com blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none';"
   }
 }

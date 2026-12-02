@@ -1,0 +1,23 @@
+{
+  "name": "clearcut",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Quita el fondo de una o varias imágenes en el navegador, sin subirlas a ningún servidor",
+  "license": "MIT",
+  "author": "Un Fantasma en el Sistema (https://www.unfantasmaenelsistema.com/)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build && node scripts/prepare-extension-assets.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "dependencies": {
+    "@imgly/background-removal": "1.7.0",
+    "jszip": "3.10.1",
+    "onnxruntime-web": "1.21.0"
+  },
+  "devDependencies": {
+    "vite": "7.3.7"
+  }
+}

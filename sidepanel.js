@@ -377,6 +377,15 @@ let selectedElement = null;
 
 // DOM
 const $ = id => document.getElementById(id);
+const EGUZ_ALLOWED_EMAIL = 'eguzkine.urrejola@workout-events.com';
+
+async function hasEguzAccess() {
+  const stored = await chrome.storage.local.get(['session', 'user']);
+  const session = stored.session;
+  const expiresAt = Number(session?.expires_at || 0);
+  const sessionIsValid = Boolean(session?.access_token && (!expiresAt || expiresAt > Math.floor(Date.now() / 1000)));
+  return Boolean(sessionIsValid && String(stored.user?.email || '').trim().toLowerCase() === EGUZ_ALLOWED_EMAIL);
+}
 const daysList = $('daysList');
 const modalOverlay = $('modalOverlay');
 const toast = $('toast');
@@ -800,6 +809,8 @@ async function api(method, body, query = '') {
 
 const UPDATE_NOTICE_KEY = 'agendaStaffUpdateNotice';
 const UPDATE_NOTICE_DISMISSED_KEY = 'agendaStaffDismissedUpdateVersion';
+const UPDATE_CHECKED_AT_KEY = 'agendaStaffUpdateCheckedAt';
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const CHROME_WEB_STORE_URL = 'https://chromewebstore.google.com/detail/agenda-staff/ekcchmladlgpeclelelmiknlhdaknnhj';
 
 function compareExtensionVersions(left, right) {
@@ -849,6 +860,26 @@ async function loadExtensionUpdateNotice() {
     await renderExtensionUpdateNotice(stored[UPDATE_NOTICE_KEY]);
   } catch (error) {
     console.debug('No se pudo mostrar el aviso de actualización:', error);
+  }
+  void checkChromeStoreForUpdate();
+}
+
+// Chrome already checks the Web Store periodically. Ask for an immediate check
+// at most every six hours when someone opens Agenda Staff, so new releases are
+// noticed sooner without repeatedly calling the updater.
+async function checkChromeStoreForUpdate() {
+  try {
+    const stored = await chrome.storage.local.get(UPDATE_CHECKED_AT_KEY);
+    if (Date.now() - Number(stored[UPDATE_CHECKED_AT_KEY] || 0) < UPDATE_CHECK_INTERVAL_MS) return;
+    await chrome.storage.local.set({ [UPDATE_CHECKED_AT_KEY]: Date.now() });
+    const result = await chrome.runtime.requestUpdateCheck();
+    if (result?.status === 'update_available' && compareExtensionVersions(result.version, chrome.runtime.getManifest().version) > 0) {
+      const update = { status: 'available', version: result.version, detectedAt: Date.now() };
+      await chrome.storage.local.set({ [UPDATE_NOTICE_KEY]: update });
+      await renderExtensionUpdateNotice(update);
+    }
+  } catch (error) {
+    console.debug('No se pudo comprobar si hay una actualización en Chrome Web Store:', error);
   }
 }
 
@@ -918,6 +949,39 @@ function setupListeners() {
   });
   
   $('btnLogout').addEventListener('click', handleLogout);
+  const eguzButton = $('btnToggleEguz');
+  const eguzLabel = $('eguzToggleLabel');
+  const eguzHelp = $('eguzHelp');
+  const refreshEguzToggle = async () => {
+    const state = await chrome.runtime.sendMessage({ type: 'EGUZ_GET_CONTROL_STATE' });
+    eguzButton.hidden = !state?.authorized;
+    if (eguzHelp) eguzHelp.hidden = !state?.authorized;
+    if (!state?.authorized) return;
+    const pinnedHere = state.enabled && state.windowId != null && state.pinnedWindowId === state.windowId;
+    const pinnedElsewhere = state.enabled && state.pinnedWindowId != null && !pinnedHere;
+    eguzButton.setAttribute('aria-pressed', String(pinnedHere));
+    eguzLabel.textContent = pinnedHere
+      ? 'Eguz está aquí · apagar'
+      : pinnedElsewhere ? 'Mover Eguz a esta ventana' : 'Activar Eguz en esta ventana';
+    eguzButton.title = pinnedHere
+      ? 'Apagar Eguz'
+      : pinnedElsewhere ? 'Mover Eguz a esta ventana' : 'Fijar Eguz en esta ventana';
+  };
+  void refreshEguzToggle();
+  eguzButton.addEventListener('click', async () => {
+    const result = await chrome.runtime.sendMessage({ type: 'EGUZ_TOGGLE_CURRENT_WINDOW' });
+    if (!result?.success) {
+      eguzLabel.textContent = result?.error || 'No se pudo cambiar Eguz';
+      return;
+    }
+    await refreshEguzToggle();
+  });
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if ((areaName === 'sync' && changes.enabled) ||
+        (areaName === 'local' && (changes.user || changes.session || changes.eguzPinnedWindowId))) {
+      void refreshEguzToggle();
+    }
+  });
   
   // Add event button
   $('btnAddEvent').addEventListener('click', () => openModal());

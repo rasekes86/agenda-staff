@@ -2,14 +2,29 @@
   if (window.top !== window || window.__eguzFox) return;
   window.__eguzFox = true;
 
-  const DEFAULTS = { enabled: true, size: 1, sleepAfter: 60, disabledSites: [] };
+  const DEFAULTS = { enabled: false, size: 0.72, sleepAfter: 30, disabledSites: [] };
+  const ALLOWED_EMAIL = 'eguzkine.urrejola@workout-events.com';
   const BASE = 0.5;          // sprites are stored at 2x; this keeps them sharp
   const host = location.hostname;
   const url = (p) => chrome.runtime.getURL(p);
+  const sessionIsValid = (session) => {
+    const expiresAt = Number(session?.expires_at || 0);
+    return Boolean(session?.access_token && (!expiresAt || expiresAt > Math.floor(Date.now() / 1000)));
+  };
 
   let settings = { ...DEFAULTS };
-  let data, root, img, bubble, wrap;
+  let data, dataPromise, root, img, bubble, wrap;
   let running = false;
+  let isAllowedUser = false;
+  let isPinnedWindow = false;
+  let browserWindowId = null;
+  let restoredPosition = null;
+  let rafId = null;
+  let lastPaint = 0;
+  let visibilityHandler = null;
+  let fullscreenHandler = null;
+  const FRAME_INTERVAL = 1000 / 30;
+  const activityEvents = ['mousemove', 'keydown', 'scroll', 'pointerdown'];
 
   // ---------- state ----------
   const fox = {
@@ -22,39 +37,91 @@
   const FPS = { idle: 3, walk: 10, wave: 6, jump: 1, peek: 4, sit: 1, liedown: 8, snooze: 3, curl: 3 };
 
   // ---------- setup ----------
-  async function init() {
-    data = await fetch(url('frames.json')).then((r) => r.json());
-    preload();
-    const stored = await chrome.storage.sync.get(DEFAULTS);
-    settings = { ...DEFAULTS, ...stored };
-    chrome.storage.onChanged.addListener((ch) => {
-      for (const k in ch) settings[k] = ch[k].newValue;
-      apply();
-    });
-    chrome.runtime.onMessage.addListener((msg) => {
-      if (!running) return;
-      if (msg.cmd === 'wave') wake(() => setState('wave'));
-      if (msg.cmd === 'sleep') goToSleep();
-      if (msg.cmd === 'peek') wake(() => setState('peek'));
-      if (msg.cmd === 'jump') wake(() => hop());
-    });
-    ['mousemove', 'keydown', 'scroll', 'pointerdown'].forEach((ev) =>
-      window.addEventListener(ev, onUserActivity, { passive: true, capture: true })
+  async function refreshUserAccess() {
+    const stored = await chrome.storage.local.get(['session', 'user']);
+    isAllowedUser = Boolean(
+      sessionIsValid(stored.session) &&
+      String(stored.user?.email || '').trim().toLowerCase() === ALLOWED_EMAIL
     );
-    document.addEventListener('fullscreenchange', () => {
-      if (wrap) wrap.style.display = document.fullscreenElement ? 'none' : '';
+  }
+
+  async function refreshPinnedWindow() {
+    const stored = await chrome.storage.local.get(['eguzPinnedWindowId', 'eguzPosition']);
+    isPinnedWindow = browserWindowId != null && stored.eguzPinnedWindowId === browserWindowId;
+    restoredPosition = stored.eguzPosition || null;
+  }
+
+  async function refreshPageAuthorization() {
+    await refreshUserAccess();
+    await refreshPinnedWindow();
+    await apply();
+  }
+
+  async function init() {
+    const [local, stored, context] = await Promise.all([
+      chrome.storage.local.get(['session', 'user', 'eguzPinnedWindowId', 'eguzPosition']),
+      chrome.storage.sync.get(DEFAULTS),
+      chrome.runtime.sendMessage({ type: 'EGUZ_GET_WINDOW_CONTEXT' }).catch(() => null),
+    ]);
+    browserWindowId = context?.windowId ?? null;
+    isAllowedUser = Boolean(
+      sessionIsValid(local.session) &&
+      String(local.user?.email || '').trim().toLowerCase() === ALLOWED_EMAIL
+    );
+    isPinnedWindow = browserWindowId != null && local.eguzPinnedWindowId === browserWindowId;
+    restoredPosition = local.eguzPosition || null;
+    settings = { ...DEFAULTS, ...stored };
+
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName === 'local') {
+        if (changes.user || changes.session) {
+          void refreshPageAuthorization();
+          return;
+        }
+        if (changes.eguzPinnedWindowId) void refreshPinnedWindow().then(apply);
+        if (changes.eguzPosition && isPinnedWindow) {
+          restoredPosition = changes.eguzPosition.newValue || null;
+          applyStoredPosition(restoredPosition);
+        }
+        return;
+      }
+      if (areaName !== 'sync') return;
+      for (const key of Object.keys(changes)) settings[key] = changes[key].newValue;
+      void apply();
     });
-    apply();
+    await apply();
   }
 
-  function preload() {
-    Object.keys(data.sizes).forEach((n) => { const i = new Image(); i.src = url(`sprites/${n}.webp`); });
+  async function ensureFrames() {
+    if (data) return data;
+    if (!dataPromise) {
+      dataPromise = fetch(url('mascota/frames.json'))
+        .then((response) => {
+          if (!response.ok) throw new Error('No se pudieron cargar los datos de Eguz.');
+          return response.json();
+        })
+        .catch((error) => { dataPromise = null; throw error; });
+    }
+    data = await dataPromise;
+    return data;
   }
 
-  function apply() {
-    const on = settings.enabled && !settings.disabledSites.includes(host);
-    if (on && !running) mount();
-    if (!on && running) unmount();
+  async function apply() {
+    const on = isAllowedUser && isPinnedWindow && settings.enabled && !settings.disabledSites.includes(host);
+    if (!on) {
+      if (running) unmount();
+      return;
+    }
+    try {
+      await ensureFrames();
+      if (!running && isAllowedUser && isPinnedWindow && settings.enabled && !settings.disabledSites.includes(host)) {
+        const local = await chrome.storage.local.get('eguzPosition');
+        restoredPosition = local.eguzPosition || restoredPosition;
+        if (isAllowedUser && isPinnedWindow && settings.enabled) mount();
+      }
+    } catch (error) {
+      console.warn('[Eguz]', error);
+    }
   }
 
   function mount() {
@@ -78,16 +145,59 @@
     bubble = root.querySelector('.bubble');
     document.documentElement.appendChild(wrap);
     attachPointer();
-    fox.x = Math.min(innerWidth - 120, 120 + Math.random() * 300);
+    activityEvents.forEach((eventName) =>
+      window.addEventListener(eventName, onUserActivity, { passive: true, capture: true })
+    );
+    visibilityHandler = () => {
+      if (!running) return;
+      if (document.hidden) {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rafId = null;
+      } else if (rafId === null) {
+        last = performance.now();
+        lastPaint = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener('visibilitychange', visibilityHandler);
+    fullscreenHandler = () => {
+      if (wrap) wrap.style.display = document.fullscreenElement ? 'none' : '';
+    };
+    document.addEventListener('fullscreenchange', fullscreenHandler);
+    if (restoredPosition && Number.isFinite(restoredPosition.x) && Number.isFinite(restoredPosition.y)) {
+      fox.x = Math.max(40, Math.min(innerWidth - 40, restoredPosition.x * innerWidth));
+      fox.y = Math.max(0, Math.min(innerHeight - 40, restoredPosition.y * innerHeight));
+      fox.vy = 0;
+    } else {
+      fox.x = Math.min(innerWidth - 120, 120 + Math.random() * 300);
+      fox.y = 0;
+    }
     fox.lastActive = performance.now();
     setState('idle');
     running = true;
     last = performance.now();
-    requestAnimationFrame(tick);
+    lastPaint = 0;
+    if (!document.hidden) rafId = requestAnimationFrame(tick);
+  }
+
+  function applyStoredPosition(position) {
+    if (!running || !isPinnedWindow || !position || !Number.isFinite(position.x) || !Number.isFinite(position.y) || fox.dragging) return;
+    fox.x = Math.max(40, Math.min(innerWidth - 40, position.x * innerWidth));
+    fox.y = Math.max(0, Math.min(innerHeight - 40, position.y * innerHeight));
+    fox.vy = 0;
   }
 
   function unmount() {
     running = false;
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    rafId = null;
+    activityEvents.forEach((eventName) =>
+      window.removeEventListener(eventName, onUserActivity, { capture: true })
+    );
+    if (visibilityHandler) document.removeEventListener('visibilitychange', visibilityHandler);
+    if (fullscreenHandler) document.removeEventListener('fullscreenchange', fullscreenHandler);
+    visibilityHandler = null;
+    fullscreenHandler = null;
     wrap && wrap.remove();
     wrap = null;
   }
@@ -199,12 +309,14 @@
   // ---------- loop ----------
   let last = 0;
   function tick(now) {
-    if (!running) return;
+    if (!running || document.hidden) { rafId = null; return; }
+    rafId = requestAnimationFrame(tick);
+    if (now - lastPaint < FRAME_INTERVAL) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    lastPaint = now;
     update(dt, now);
     render();
-    requestAnimationFrame(tick);
   }
 
   function update(dt, now) {
@@ -280,7 +392,7 @@
 
   function render() {
     const name = frameName();
-    const src = url(`sprites/${name}.webp`);
+    const src = url(`mascota/sprites/${name}.webp`);
     if (img.dataset.src !== src) { img.src = src; img.dataset.src = src; }
     const [w, h] = data.sizes[name];
     const s = scale();
@@ -327,6 +439,8 @@
       img.classList.remove('drag');
       if (wasDrag) {
         fox.dragging = false;
+        restoredPosition = { x: Math.max(0, Math.min(1, fox.x / Math.max(1, innerWidth))), y: Math.max(0, Math.min(1, fox.y / Math.max(1, innerHeight))) };
+        void chrome.storage.local.set({ eguzPosition: restoredPosition });
         fox.vy = 0;
         fox.state = 'fall';
         if (fox.y === 0) setState('wave');

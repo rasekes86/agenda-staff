@@ -38,7 +38,13 @@
       <div><p class="eyebrow">EXCEL DE CANDIDATOS</p><h2>Datos comunes de exportación</h2><p class="dialog-help">Se añadirán a todas las filas del archivo.</p></div>
       <label>Provincia<input id="exportProvince" required placeholder="Ej.: Zaragoza"></label>
       <label>Observaciones<textarea id="exportObservations" rows="3" placeholder="Observación común"></textarea></label>
-      <label>Tags<input id="exportTags" placeholder="Ej.: IMAGEN"></label>
+      <label>Tags
+        <div class="tag-input-wrap">
+          <div id="exportTagChips" class="tag-chips" aria-live="polite"></div>
+          <input id="exportTags" type="text" autocomplete="off" placeholder="Escribe un tag y pulsa Intro">
+        </div>
+        <small>Puedes añadir varios tags. También se aceptan separados por comas o punto y coma.</small>
+      </label>
       <label>Cantidad máxima de candidatos<input id="exportLimit" type="number" min="50" max="10000" step="50" value="50" required><small>Se eligen al azar en bloques de 50, respetando los filtros. Si hay menos, se exportan los disponibles.</small></label>
       <p class="filename" id="filenamePreview">Nombre: bbdd_provincia.xlsx</p>
       <div class="dialog-actions"><button class="secondary" id="cancelExport" type="button">Cancelar</button><button class="primary" id="confirmExport" type="submit">Descargar Excel</button></div>
@@ -51,6 +57,16 @@
       <p class="cv-status" id="cvStatus" role="status">Cargando CV…</p>
       <iframe id="cvFrame" title="Vista previa del currículum" hidden></iframe>
       <a id="openCvTab" class="secondary cv-open-link" href="#" target="_blank" rel="noopener" hidden>Abrir en otra pestaña</a>
+    </div>
+  </dialog>
+
+  <dialog id="experienceDialog" class="experience-dialog" aria-labelledby="experienceDialogTitle">
+    <div class="experience-dialog-content">
+      <header class="experience-dialog-header">
+        <div><p class="eyebrow">FICHA DEL CANDIDATO</p><h2 id="experienceDialogTitle">Experiencia profesional</h2></div>
+        <button class="secondary" id="closeExperience" type="button">Cerrar</button>
+      </header>
+      <div id="experienceDetails" class="experience-details" aria-live="polite"></div>
     </div>
   </dialog>
 </body>

@@ -2738,9 +2738,12 @@ function showSignatureModal() {
 
 let editorSignatureIndexCache = null;
 let editorSignatureIndexCachedAt = 0;
+let editorSignatureCacheGeneration = 0;
+let editorSignatureSearchGeneration = 0;
 const EDITOR_SIGNATURE_INDEX_TTL = 60 * 1000;
 
 function invalidateEditorSignatureIndex() {
+  editorSignatureCacheGeneration++;
   editorSignatureIndexCache = null;
   editorSignatureIndexCachedAt = 0;
   editorSignatureCandidateCache.clear();
@@ -2793,25 +2796,29 @@ async function getEditorSignatureAssets(ids, headers) {
 
 const editorSignatureCandidateCache = new Map();
 
-async function getEditorSignatureCandidates(searchTerms, headers) {
+async function getEditorSignatureCandidates(searchTerms, headers, forceFresh = false) {
+  const cacheGeneration = editorSignatureCacheGeneration;
   const groups = await Promise.all(searchTerms.map(async term => {
     const tokens = String(term || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort((a, b) => b.length - a.length);
     const token = tokens[0];
     if (!token) return [];
     const cacheKey = token.toLocaleUpperCase('es-ES');
     const cached = editorSignatureCandidateCache.get(cacheKey);
-    if (cached && Date.now() - cached.at < EDITOR_SIGNATURE_INDEX_TTL) return cached.rows;
+    if (!forceFresh && cached && Date.now() - cached.at < EDITOR_SIGNATURE_INDEX_TTL) return cached.rows;
     const query = encodeURIComponent(`*${token}*`);
     const response = await fetchEditorSignatureRead(`${SUPABASE_URL}/rest/v1/signatures?select=id,name&name=ilike.${query}&order=name.asc&limit=500`, headers);
     if (!response.ok) throw new Error(`No se ha podido consultar la base de firmas (${response.status})`);
     const rows = await response.json();
-    editorSignatureCandidateCache.set(cacheKey, { at: Date.now(), rows });
+    // Ignore responses from searches that started before an upload/delete invalidated the cache.
+    if (cacheGeneration === editorSignatureCacheGeneration) {
+      editorSignatureCandidateCache.set(cacheKey, { at: Date.now(), rows });
+    }
     return rows;
   }));
   return groups.flat();
 }
 
-async function searchSignatures() {
+async function searchSignatures(forceFresh = false, expectedName = '') {
   const signatureSearchInput = $('signatureSearchInput');
   const signatureResults = $('signatureResults');
   
@@ -2824,7 +2831,8 @@ async function searchSignatures() {
   
   // Remove DNI/NIE from each search term automatically
   const searchTerms = searchInput.split('\n').map(term => removeDniNie(term.trim())).filter(term => term.length > 0);
-  if (searchTerms.length === 0) return;
+  if (searchTerms.length === 0) return false;
+  const searchGeneration = ++editorSignatureSearchGeneration;
   
   if (signatureResults) signatureResults.innerHTML = '<div class="signature-loading">Buscando...</div>';
   
@@ -2839,7 +2847,8 @@ async function searchSignatures() {
     
     // Ask Supabase only for likely name matches first. SVG/PNG payloads can be
     // very large, so assets are requested only for the matching rows.
-    const storedSignatures = await getEditorSignatureCandidates(searchTerms, headers);
+    const storedSignatures = await getEditorSignatureCandidates(searchTerms, headers, forceFresh);
+    if (searchGeneration !== editorSignatureSearchGeneration) return false;
     searchTerms.forEach(term => {
       storedSignatures.filter(sig => signatureNameMatches(term, sig.name)).forEach(sig => {
         if (!matchedSignatures.some(item => item.id === sig.id)) matchedSignatures.push(sig);
@@ -2848,13 +2857,18 @@ async function searchSignatures() {
     });
 
     const allSignatures = await getEditorSignatureAssets(matchedSignatures.map(signature => signature.id), headers);
+    if (searchGeneration !== editorSignatureSearchGeneration) return false;
     
     allSignatures.sort((a, b) => a.name.localeCompare(b.name));
     renderSignatureResultsWithMissing(allSignatures, searchTerms, foundNames);
+    return !expectedName || allSignatures.some(signature => signatureTokenKey(signature.name) === signatureTokenKey(expectedName));
     
   } catch (err) {
     console.error('Search error:', err);
-    if (signatureResults) signatureResults.innerHTML = '<div class="signature-empty">Error: ' + escapeHtml(err.message) + '</div>';
+    if (searchGeneration === editorSignatureSearchGeneration && signatureResults) {
+      signatureResults.innerHTML = '<div class="signature-empty">Error: ' + escapeHtml(err.message) + '</div>';
+    }
+    return false;
   }
 }
 
@@ -3073,7 +3087,15 @@ async function saveMissingSignature(name, processedBase64, suppliedSvg = '') {
   showStatus('✓ Firma guardada: ' + name, 'success');
   selectSignature(storageImage, name, vectorImage);
   invalidateEditorSignatureIndex();
-  searchSignatures();
+  // Refresh from Supabase without reloading the editor. Retry briefly in case the
+  // inserted row is not visible to a read immediately after the successful POST.
+  let refreshed = await searchSignatures(true, name);
+  for (const delay of [350, 800]) {
+    if (refreshed) break;
+    await new Promise(resolve => setTimeout(resolve, delay));
+    invalidateEditorSignatureIndex();
+    refreshed = await searchSignatures(true, name);
+  }
 }
 
 function closeSignatureCropTabChooser() {
@@ -5500,7 +5522,8 @@ function previewTemplateTextGroup(groupName, rawValues) {
 }
 
 async function previewTemplatePeople(rawText, mode) {
-  const people = parseTemplatePeople(rawText);
+  const parsed = deduplicateTemplatePeople(parseTemplatePeople(rawText));
+  const { people, duplicates } = parsed;
   if (!people.length) { showStatus('Pega al menos una persona', 'error'); return; }
   const groups = getTemplateGroups();
   const names = groups.NOMBRE || [];
@@ -5539,6 +5562,7 @@ async function previewTemplatePeople(rawText, mode) {
     };
   });
   const warnings = [];
+  if (duplicates.length) warnings.push(describeTemplateDuplicates(duplicates));
   const peopleWithDni = people.filter(person => person.dni).length;
   if (individual) {
     if (!names.length) warnings.push('La plantilla no tiene campo de nombre; los PDFs no incluirán los nombres.');
@@ -5754,11 +5778,52 @@ function parseTemplatePeople(rawText) {
   return people;
 }
 
+function normalizeTemplateDuplicateName(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+}
+
+function normalizeTemplateDuplicateDni(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function deduplicateTemplatePeople(inputPeople) {
+  const people = [];
+  const duplicates = [];
+  for (const input of inputPeople) {
+    const person = { ...input };
+    const nameKey = normalizeTemplateDuplicateName(person.name);
+    if (!nameKey) continue;
+    const matchingNames = people.filter(existing => normalizeTemplateDuplicateName(existing.name) === nameKey);
+    const dniKey = normalizeTemplateDuplicateDni(person.dni);
+    let match = dniKey ? matchingNames.find(existing => normalizeTemplateDuplicateDni(existing.dni) === dniKey) : null;
+    if (!match && matchingNames.length === 1) {
+      const existingDni = normalizeTemplateDuplicateDni(matchingNames[0].dni);
+      if (!dniKey || !existingDni) match = matchingNames[0];
+    }
+    if (match) {
+      if (!match.dni && person.dni) match.dni = person.dni;
+      duplicates.push(person);
+    } else {
+      people.push(person);
+    }
+  }
+  return { people, duplicates };
+}
+
+function describeTemplateDuplicates(duplicates) {
+  const names = [...new Set(duplicates.map(person => person.name))];
+  const preview = names.slice(0, 5).join('; ');
+  const suffix = names.length > 5 ? ' y ' + (names.length - 5) + ' más' : '';
+  return 'Se omitirá' + (duplicates.length === 1 ? '' : 'n') + ' ' + duplicates.length +
+    ' repetido' + (duplicates.length === 1 ? '' : 's') + ': ' + preview + suffix +
+    '. Se procesará una sola copia de cada persona.';
+}
+
 async function fillTemplatePeople(rawText) {
   const activeDoc = getActiveDoc();
-  const people = parseTemplatePeople(rawText);
+  const { people } = deduplicateTemplatePeople(parseTemplatePeople(rawText));
   if (!activeDoc || !people.length) { showStatus('Pega al menos una persona', 'error'); return; }
-  if (!people.length) { showStatus('No se han podido interpretar los nombres', 'error'); return; }
 
   const groups = getTemplateGroups();
   const nameSlots = groups.NOMBRE || [];
@@ -6715,7 +6780,7 @@ function showIndividualGenerationReport(generated, missing, failed, zipName = ''
 
 async function generateIndividualTemplatePdfs(rawText) {
   const activeDoc = getActiveDoc();
-  const people = parseTemplatePeople(rawText);
+  const { people } = deduplicateTemplatePeople(parseTemplatePeople(rawText));
   if (!activeDoc?.originalPdfBytes || !activeDoc.activeTemplate) { showStatus('Aplica primero una plantilla al PDF', 'error'); return; }
   if (!people.length) { showStatus('Pega al menos una persona', 'error'); return; }
   const hasSignatureField = Object.values(activeDoc.elements).some(page => page.some(element => normalizeText(element.templateFieldKey || element.fieldGroup || '').toUpperCase() === 'FIRMA'));
@@ -8180,6 +8245,14 @@ function setupWhiteBackgroundTool() {
     clearTimeout(whiteBgProcessTimer);
     if (whiteBgSourceImage) whiteBgProcessTimer = setTimeout(processWhiteBackgroundPhoto, 140);
   });
+  $('btnOpenAICutout')?.addEventListener('click', () => {
+    try {
+      chrome.tabs.create({ url: chrome.runtime.getURL('clearcut/dist/index.html') });
+    } catch (error) {
+      console.error('No se pudo abrir ClearCut:', error);
+      showStatus('No se pudo abrir el recortador con IA', 'error');
+    }
+  });
   $('btnDownloadWhiteBg')?.addEventListener('click', downloadWhiteBackgroundPhoto);
   $('btnResetWhiteBg')?.addEventListener('click', resetWhiteBackgroundTool);
 }
@@ -8246,6 +8319,9 @@ function replaceEdgeBackgroundWithWhite(imageData, width, height, threshold) {
     bin.b += pixels[index + 2];
     bins.set(key, bin);
   };
+
+  // Sample all four borders. Keeping several frequent tones handles shadows
+  // and uneven lighting better than comparing the whole photo to one average.
   for (let x = 0; x < width; x += sampleStep) {
     addSample(x * 4);
     addSample(((height - 1) * width + x) * 4);
@@ -8254,25 +8330,45 @@ function replaceEdgeBackgroundWithWhite(imageData, width, height, threshold) {
     addSample((y * width) * 4);
     addSample((y * width + width - 1) * 4);
   }
-  const dominant = [...bins.values()].sort((a, b) => b.count - a.count)[0];
-  if (!dominant) return;
-  const bgR = dominant.r / dominant.count;
-  const bgG = dominant.g / dominant.count;
-  const bgB = dominant.b / dominant.count;
-  const distanceToBackground = pixelIndex => {
+
+  const sortedBins = [...bins.values()].sort((a, b) => b.count - a.count);
+  if (!sortedBins.length) return;
+  const backgroundPalette = [];
+  const paletteSeparationSquared = Math.pow(Math.max(18, threshold * 0.45), 2);
+  for (const bin of sortedBins) {
+    const color = { r: bin.r / bin.count, g: bin.g / bin.count, b: bin.b / bin.count };
+    const tooSimilar = backgroundPalette.some(candidate => {
+      const dr = color.r - candidate.r, dg = color.g - candidate.g, db = color.b - candidate.b;
+      return dr * dr + dg * dg + db * db < paletteSeparationSquared;
+    });
+    if (!tooSimilar) backgroundPalette.push(color);
+    if (backgroundPalette.length >= 5) break;
+  }
+
+  const distanceToBackgroundSquared = pixelIndex => {
     const offset = pixelIndex * 4;
-    const dr = pixels[offset] - bgR;
-    const dg = pixels[offset + 1] - bgG;
-    const db = pixels[offset + 2] - bgB;
-    return Math.sqrt(dr * dr + dg * dg + db * db);
+    let closest = Infinity;
+    for (const color of backgroundPalette) {
+      const dr = pixels[offset] - color.r;
+      const dg = pixels[offset + 1] - color.g;
+      const db = pixels[offset + 2] - color.b;
+      const distance = dr * dr + dg * dg + db * db;
+      if (distance < closest) closest = distance;
+    }
+    return closest;
   };
+
   const total = width * height;
   const mask = new Uint8Array(total);
   const queue = new Int32Array(total);
   let head = 0;
   let tail = 0;
+  const seedLimitSquared = Math.pow(threshold * 1.15, 2);
+  const strongLimitSquared = threshold * threshold;
+  const softLimitSquared = Math.pow(threshold * 1.4, 2);
+  const localLimitSquared = Math.pow(threshold * 0.42, 2);
   const seed = index => {
-    if (!mask[index] && distanceToBackground(index) <= threshold * 1.15) {
+    if (!mask[index] && distanceToBackgroundSquared(index) <= seedLimitSquared) {
       mask[index] = 1;
       queue[tail++] = index;
     }
@@ -8285,29 +8381,33 @@ function replaceEdgeBackgroundWithWhite(imageData, width, height, threshold) {
     seed(y * width);
     seed(y * width + width - 1);
   }
+
   while (head < tail) {
     const index = queue[head++];
     const x = index % width;
+    const sourceOffset = index * 4;
     const neighbors = [];
     if (x > 0) neighbors.push(index - 1);
     if (x + 1 < width) neighbors.push(index + 1);
     if (index >= width) neighbors.push(index - width);
     if (index + width < total) neighbors.push(index + width);
-    const sourceOffset = index * 4;
+
     for (const neighbor of neighbors) {
       if (mask[neighbor]) continue;
       const offset = neighbor * 4;
       const dr = pixels[offset] - pixels[sourceOffset];
       const dg = pixels[offset + 1] - pixels[sourceOffset + 1];
       const db = pixels[offset + 2] - pixels[sourceOffset + 2];
-      const localDistance = Math.sqrt(dr * dr + dg * dg + db * db);
-      const backgroundDistance = distanceToBackground(neighbor);
-      if (backgroundDistance <= threshold || (backgroundDistance <= threshold * 1.4 && localDistance <= threshold * 0.42)) {
+      const localDistanceSquared = dr * dr + dg * dg + db * db;
+      const backgroundDistanceSquared = distanceToBackgroundSquared(neighbor);
+      if (backgroundDistanceSquared <= strongLimitSquared ||
+          (backgroundDistanceSquared <= softLimitSquared && localDistanceSquared <= localLimitSquared)) {
         mask[neighbor] = 1;
         queue[tail++] = neighbor;
       }
     }
   }
+
   for (let index = 0; index < total; index++) {
     if (!mask[index]) continue;
     const offset = index * 4;

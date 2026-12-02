@@ -4803,3 +4803,14 @@ body {
   .update-notice-copy { flex-basis: calc(100% - 36px); }
   .update-notice-link { margin-left: auto; }
 }
+
+
+/* Eguz control inside the user menu */
+.btn-eguz-toggle{width:100%;display:flex;align-items:center;gap:8px;padding:8px;border:0;background:transparent;color:var(--txt);font-size:12px;text-align:left;cursor:pointer;border-radius:4px}
+.btn-eguz-toggle:hover{background:var(--bg3)}
+.btn-eguz-toggle[aria-pressed="true"]{color:var(--succ)}
+
+.btn-eguz-toggle[hidden]{display:none!important}
+
+.eguz-help{display:block;color:var(--txt2);font-size:10px;line-height:1.35;padding:0 8px 4px}
+.eguz-help[hidden]{display:none!important}
