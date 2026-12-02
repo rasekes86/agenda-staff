@@ -8245,6 +8245,14 @@ function setupWhiteBackgroundTool() {
     clearTimeout(whiteBgProcessTimer);
     if (whiteBgSourceImage) whiteBgProcessTimer = setTimeout(processWhiteBackgroundPhoto, 140);
   });
+  $('btnOpenAICutout')?.addEventListener('click', () => {
+    try {
+      chrome.tabs.create({ url: chrome.runtime.getURL('clearcut/dist/index.html') });
+    } catch (error) {
+      console.error('No se pudo abrir ClearCut:', error);
+      showStatus('No se pudo abrir el recortador con IA', 'error');
+    }
+  });
   $('btnDownloadWhiteBg')?.addEventListener('click', downloadWhiteBackgroundPhoto);
   $('btnResetWhiteBg')?.addEventListener('click', resetWhiteBackgroundTool);
 }

@@ -22,6 +22,17 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           test -f "RELEASE_NOTES_${VERSION}.md"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: clearcut/package-lock.json
+
+      - name: Build ClearCut extension pages
+        run: |
+          npm ci --prefix clearcut
+          npm run build --prefix clearcut
+
       - name: Package Chrome extension
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -39,7 +50,8 @@ jobs:
             screenshot-selector.js shared-utils.js \
             sidepanel.css sidepanel.html sidepanel.js \
             signature-crop.css signature-crop.html signature-crop.js \
-            signature-vector.js supabase-config.js
+            signature-vector.js supabase-config.js \
+            clearcut/dist clearcut/LICENSE clearcut/AGPL-3.0.txt clearcut/THIRD_PARTY_LICENSES.md clearcut/README.md clearcut/package.json clearcut/package-lock.json clearcut/index.html clearcut/engine.html clearcut/vite.config.js clearcut/scripts clearcut/src clearcut/public
 
       - name: Publish GitHub release
         env:

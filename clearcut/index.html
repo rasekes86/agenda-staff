@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClearCut — Quita el fondo de tus imágenes en el navegador</title>
+  <meta name="description" content="Quita el fondo de una o varias imágenes con IA que se ejecuta en tu navegador. Tus fotos no se suben a ningún servidor. Cola por lotes, fondos, sombra, borde pegatina y descarga en ZIP." />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta property="og:title" content="ClearCut — Quita el fondo de tus imágenes en el navegador" />
+  <meta property="og:description" content="IA local (ISNet + ONNX Runtime Web): tus fotos no salen de tu equipo. Lotes, efectos y ZIP." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="./logo.png" type="image/png" />
+</head>
+<body>
+
+  <!-- Alerta de Compatibilidad Wasm / Workers -->
+  <div class="app-container" style="flex: 0; padding-bottom: 0;">
+    <div id="compatAlert" class="compat-alert">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <div>
+        <strong>Navegador no compatible:</strong> Tu navegador no soporta WebAssembly o Web Workers necesarios para ejecutar el modelo de IA localmente. Por favor, actualiza a una versión moderna de Chrome, Edge, Firefox o Safari.
+      </div>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <!-- Header -->
+    <header>
+      <a href="./" id="brandLink" class="brand" title="Volver a la cola actual">
+        <div class="brand-icon" style="background: rgba(255, 255, 255, 0.08); padding: 3px; overflow: hidden;">
+          <img src="./logo.png" alt="Un Fantasma en el Sistema" class="brand-logo-img" />
+        </div>
+        <div class="brand-title">
+          ClearCut AI
+          <span class="brand-tag">IA local · por lotes</span>
+        </div>
+      </a>
+
+      <div class="header-actions">
+        <!-- Enlace a la web del autor -->
+        <a href="https://www.unfantasmaenelsistema.com/" target="_blank" rel="noopener noreferrer" class="creator-badge-link" title="Visitar Un Fantasma en el Sistema (Sitio Web Oficial)">
+          <div class="creator-badge-logo-wrap">
+            <img src="./logo.png" alt="Un Fantasma en el Sistema" class="creator-badge-logo" />
+          </div>
+          <div class="creator-badge-text">
+            <span class="creator-badge-sub">Creado por</span>
+            <span class="creator-badge-name">
+              unfantasmaenelsistema.com
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: var(--primary);"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </span>
+          </div>
+        </a>
+
+        <span class="badge-pill active" title="Las imágenes se procesan en tu navegador y no se suben a ningún servidor">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Sin subir fotos
+        </span>
+        <button id="themeToggleBtn" class="btn-icon" title="Alternar tema oscuro/claro" aria-label="Cambiar tema">
+          <svg id="themeIconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg id="themeIconMoon" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ZONA INICIAL (DROPZONE Y HERO) -->
+    <section id="uploadSection">
+      <div class="hero-section">
+        <h1 class="hero-title">Elimina el fondo de una o múltiples imágenes con IA local</h1>
+        <p class="hero-subtitle">El modelo de IA se descarga una vez y se ejecuta en tu navegador: tus fotos no se suben a ningún servidor. Procesa una o un lote entero y descárgalo en ZIP.</p>
+        
+        <div class="feature-tags">
+          <div class="feature-tag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 6 4 14H4L8 6"/><path d="M12 2v4"/><path d="m8 10 4 4 4-4"/></svg>
+            Cola por Lotes Secuencial
+          </div>
+          <div class="feature-tag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Inferencia Wasm SIMD
+          </div>
+          <div class="feature-tag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            Progreso Acumulado en Vivo
+          </div>
+          <div class="feature-tag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            Descarga Individual o en ZIP
+          </div>
+        </div>
+      </div>
+
+      <!-- Dropzone Principal con soporte Multiple -->
+      <div class="dropzone-container">
+        <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Seleccionar o soltar imágenes">
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/avif" multiple style="display:none;" />
+          
+          <div class="dropzone-icon-wrap">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          
+          <h2 class="dropzone-title">Arrastra y suelta una o varias imágenes aquí</h2>
+          <p class="dropzone-desc">Puedes seleccionar varias fotos a la vez para procesar toda la cola automáticamente</p>
+          
+          <button type="button" id="browseBtn" class="dropzone-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            Seleccionar fotos (1 o varias)
+          </button>
+          
+          <div class="dropzone-hint">
+            o añade desde el portapapeles con <span class="kbd-shortcut">Ctrl + V</span> / <span class="kbd-shortcut">Cmd + V</span>
+          </div>
+        </div>
+
+        <!-- Ejemplos rápidos de prueba con 1 click -->
+        <div class="sample-images-bar">
+          <div class="sample-images-title">¿Quieres probar rápido? Muestras interactivas:</div>
+          <div class="samples-grid">
+            <button class="sample-btn" data-sample="ghost" style="border-color: rgba(99, 102, 241, 0.4); background: rgba(99, 102, 241, 0.1); color: var(--text-main); font-weight: 600;" title="Probar recorte con el logo de Un Fantasma en el Sistema">
+              <img src="./logo.png" class="sample-thumb" style="object-fit: contain; background: #ffffff; padding: 2px;" alt="Fantasma" />
+              Logo Fantasma
+            </button>
+            <button class="sample-btn" data-sample="portrait">
+              <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'><rect width='100' height='100' fill='%236366f1'/><circle cx='50' cy='40' r='20' fill='%23ffedd5'/><path d='M25 85 C25 60 75 60 75 85 Z' fill='%231e293b'/></svg>" class="sample-thumb" alt="Retrato" />
+              Retrato / Persona
+            </button>
+            <button class="sample-btn" data-sample="product">
+              <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'><rect width='100' height='100' fill='%2310b981'/><rect x='30' y='30' width='40' height='45' rx='6' fill='%23ffffff'/><circle cx='50' cy='52' r='10' fill='%23f59e0b'/></svg>" class="sample-thumb" alt="Producto" />
+              Producto / Zapato
+            </button>
+            <button class="sample-btn" data-sample="cat">
+              <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23ec4899'/><circle cx='50' cy='52' r='22' fill='%23ffffff'/><polygon points='32,36 38,18 48,34' fill='%23ffffff'/><polygon points='68,36 62,18 52,34' fill='%23ffffff'/></svg>" class="sample-thumb" alt="Mascota" />
+              Mascota / Animal
+            </button>
+            <button class="sample-btn" id="sampleBatchBtn" style="border-color: rgba(99, 102, 241, 0.4); background: rgba(99, 102, 241, 0.08); color: var(--text-main);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--primary);"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+              Probar lote (4 fotos)
+            </button>
+          </div>
+        </div>
+
+        <!-- Motor de IA y privacidad -->
+        <div class="engine-bar">
+          <label class="engine-field">
+            <span class="engine-label">Modelo</span>
+            <select id="modelSelect" class="engine-select">
+              <option value="isnet_quint8">Rápido · 44 MB</option>
+              <option value="isnet_fp16">Equilibrado · 88 MB</option>
+              <option value="isnet">Máxima precisión · 176 MB</option>
+            </select>
+          </label>
+          <label class="toggle-switch-wrap engine-field">
+            <input type="checkbox" id="gpuToggle" class="toggle-input" />
+            <span class="toggle-slider"></span>
+            <span>Usar la GPU (WebGPU) si está disponible</span>
+          </label>
+          <label class="toggle-switch-wrap engine-field">
+            <input type="checkbox" id="historyToggle" class="toggle-input" />
+            <span class="toggle-slider"></span>
+            <span>Guardar las 5 últimas en este navegador</span>
+          </label>
+          <p id="gpuHint" class="engine-hint">El modelo se descarga de la CDN de IMG.LY la primera vez y queda en la caché del navegador. Las imágenes nunca salen de tu equipo.</p>
+        </div>
+
+        <!-- Historial local (IndexedDB, últimas 5) -->
+        <div id="historyBar" class="history-bar hidden">
+          <div class="history-header">
+            <div class="history-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>Historial reciente (últimas 5, solo en este navegador)</span>
+            </div>
+            <button type="button" id="clearHistoryBtn" class="btn-text-action" title="Eliminar las imágenes del historial local">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              Limpiar historial
+            </button>
+          </div>
+          <div id="historyGrid" class="history-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ESTADO DE PROCESAMIENTO DE COLA POR LOTES CON PROGRESO ACUMULADO -->
+    <section id="batchProgressSection" class="batch-progress-card">
+      <div class="batch-progress-header">
+        <div class="batch-progress-title-wrap">
+          <div class="batch-spinner"></div>
+          <div>
+            <h3 id="batchProgressMainTitle" class="batch-progress-title">Procesando cola de imágenes...</h3>
+            <p id="batchProgressSubtitle" class="batch-progress-subtitle">Inferencia secuencial para optimizar memoria RAM</p>
+          </div>
+        </div>
+        <button id="cancelQueueBtn" class="editor-btn-secondary" style="color: var(--danger); border-color: rgba(239, 68, 68, 0.3);">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          Detener cola
+        </button>
+      </div>
+
+      <!-- Barra de Progreso Acumulada -->
+      <div class="cumulative-bar-block">
+        <div class="cumulative-bar-labels">
+          <span id="cumulativeBarTitle">Progreso Acumulado: 0 de 0 completadas</span>
+          <span id="cumulativePercentLabel" style="color: var(--primary);">0%</span>
+        </div>
+        <div class="cumulative-bar-track">
+          <div id="cumulativeBarFill" class="cumulative-bar-fill"></div>
+        </div>
+
+        <!-- Barra secundaria de la imagen actual en procesamiento -->
+        <div class="current-item-bar-block">
+          <div class="current-item-labels">
+            <span id="currentItemName">Cargando modelo neuronal...</span>
+            <span id="currentItemPercent">0%</span>
+          </div>
+          <div class="current-item-track">
+            <div id="currentItemFill" class="current-item-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grid de miniaturas con estado en tiempo real -->
+      <div style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-subtle); margin-top: 1rem;">
+        Imágenes en la cola de trabajo:
+      </div>
+      <div id="batchQueueGrid" class="queue-preview-list"></div>
+    </section>
+
+    <!-- PANEL DE RESULTADOS / EDITOR INTERACTIVO -->
+    <section id="editorSection" class="editor-section">
+
+      <!-- Tira / Barra de Lote con Miniaturas (Queue Carousel Strip) -->
+      <div id="editorQueueBar" class="editor-queue-bar">
+        <div style="display: flex; align-items: center; gap: 0.75rem; min-width: 140px;">
+          <div>
+            <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-main);">Cola de Imágenes</div>
+            <div id="queueStatsBadge" style="font-size: 0.72rem; color: var(--text-muted);">1 foto procesada</div>
+          </div>
+        </div>
+
+        <!-- Scroll horizontal de miniaturas -->
+        <div id="queueStripScroll" class="queue-strip-scroll"></div>
+
+        <!-- Acciones de lote -->
+        <div class="queue-strip-actions">
+          <button id="batchDownloadZipBtn" class="editor-btn-secondary btn-batch-zip" title="Descargar todas las imágenes procesadas en un archivo comprimido ZIP">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Descargar Todas (ZIP)
+          </button>
+          
+          <button id="addMoreFilesBtn" class="editor-btn-secondary" title="Añadir más fotos a la cola">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            + Añadir más
+          </button>
+          <input type="file" id="addMoreFileInput" accept="image/jpeg,image/png,image/webp,image/avif" multiple style="display:none;" />
+        </div>
+      </div>
+
+      <div class="editor-topbar">
+        <div class="editor-meta">
+          <button id="resetBtn" class="editor-btn-secondary" title="Limpiar y volver a la zona de subida">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+            Nueva tanda / Subir
+          </button>
+          <button id="viewHistoryFromEditorBtn" class="editor-btn-secondary" title="Ver historial de imágenes guardadas en este navegador">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Historial
+          </button>
+          <div id="imgDimensionsBadge" class="badge-pill">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+            <span id="imgDimensionsText">0 × 0 px</span>
+          </div>
+          <div id="inferenceTimeBadge" class="badge-pill">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span id="inferenceTimeText">0.0s</span>
+          </div>
+          <div id="currentFileNameBadge" class="badge-pill" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            <span id="currentFileNameText">imagen.png</span>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 0.5rem;">
+          <button id="shortcutsModalBtn" class="editor-btn-secondary" title="Ver atajos de teclado (tecla ?)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="8" x2="6" y2="8"/><line x1="10" y1="8" x2="10" y2="8"/><line x1="14" y1="8" x2="14" y2="8"/><line x1="18" y1="8" x2="18" y2="8"/><line x1="6" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="18" y2="12"/><line x1="8" y1="16" x2="16" y2="16"/></svg>
+            <span>Atajos</span>
+          </button>
+          <button id="quickToggleOriginalBtn" class="editor-btn-secondary" title="Alternar vista rápida original/recorte (Espacio)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Ver original</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Grid Principal de Edición -->
+      <div class="editor-grid">
+        <!-- Visualizador / Comparador Split View -->
+        <div class="viewer-card">
+          <div class="viewer-toolbar">
+            <div class="viewer-mode-tabs">
+              <button id="tabSplitView" class="viewer-tab-btn active">Comparador Antes/Después</button>
+              <button id="tabFinalOnly" class="viewer-tab-btn">Solo Recorte</button>
+            </div>
+            
+            <div class="viewer-zoom-controls">
+              <button id="zoomOutBtn" class="btn-icon" style="width: 28px; height: 28px;" title="Reducir zoom">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              </button>
+              <span id="zoomLabel" style="font-size: 0.75rem; color: var(--text-muted); min-width: 42px; text-align: center;">100%</span>
+              <button id="zoomInBtn" class="btn-icon" style="width: 28px; height: 28px;" title="Aumentar zoom">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              </button>
+              <button id="zoomResetBtn" class="btn-icon" style="width: 28px; height: 28px;" title="Restablecer">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Escenario de visualización interactiva -->
+          <div id="viewerStage" class="viewer-stage checkerboard-bg">
+            <div id="zoomWrapper" style="transform-origin: center center; transition: transform 0.15s ease-out; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">
+              
+              <!-- Contenedor del fondo y la imagen recortada -->
+              <div id="renderedPreviewWrap" class="rendered-preview-wrap">
+                <canvas id="previewCanvas" class="comp-image-layer" aria-label="Resultado"></canvas>
+              </div>
+
+              <!-- Capa de la Imagen Original (para el Split Slider) -->
+              <div id="originalSplitLayer" class="original-split-layer">
+                <canvas id="originalCanvas" class="comp-image-layer" aria-label="Imagen original"></canvas>
+              </div>
+
+              <!-- Divisor interactivo Split Slider -->
+              <div id="splitSliderLine" class="split-slider-line">
+                <div class="split-slider-handle">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/><polyline points="9 18 15 12 9 6"/></svg>
+                </div>
+              </div>
+
+              <!-- Badges de Antes / Después -->
+              <div id="badgeBefore" class="split-badge left">Antes</div>
+              <div id="badgeAfter" class="split-badge right">Después</div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel Lateral de Herramientas y Exportación -->
+        <div class="controls-card">
+          <!-- Selección de Fondo -->
+          <div>
+            <div class="control-group-title">
+              <span>Fondo de Previsualización</span>
+            </div>
+
+            <!-- Tabs de categorías de fondo -->
+            <div class="bg-type-tabs">
+              <button class="bg-type-btn active" data-bg-type="transparent">Transp.</button>
+              <button class="bg-type-btn" data-bg-type="color">Color</button>
+              <button class="bg-type-btn" data-bg-type="gradient">Degradado</button>
+              <button class="bg-type-btn" data-bg-type="image">Imagen</button>
+            </div>
+
+            <!-- Panel: Transparente -->
+            <div id="bgPanelTransparent" style="font-size: 0.82rem; color: var(--text-muted); padding: 0.5rem 0;">
+              Cuadrícula de transparencia clásica. Mantiene canal alfa puro en descargas individuales y ZIP.
+            </div>
+
+            <!-- Panel: Colores Sólidos -->
+            <div id="bgPanelColor" class="hidden">
+              <div class="color-swatches-grid">
+                <button class="color-swatch-btn active" data-color="#FFFFFF" style="background:#FFFFFF;" title="Blanco Puro"></button>
+                <button class="color-swatch-btn" data-color="#000000" style="background:#000000;" title="Negro Absoluto"></button>
+                <button class="color-swatch-btn" data-color="#E2E8F0" style="background:#E2E8F0;" title="Gris Estudio Claro"></button>
+                <button class="color-swatch-btn" data-color="#64748B" style="background:#64748B;" title="Gris Neutro"></button>
+                <button class="color-swatch-btn" data-color="#0F172A" style="background:#0F172A;" title="Azul Marino Oscuro"></button>
+                <button class="color-swatch-btn" data-color="#004B87" style="background:#004B87;" title="Azul Pasaporte / DNI"></button>
+                <button class="color-swatch-btn" data-color="#2563EB" style="background:#2563EB;" title="Azul Corporativo"></button>
+                <button class="color-swatch-btn" data-color="#DC2626" style="background:#DC2626;" title="Rojo Intenso"></button>
+                <button class="color-swatch-btn" data-color="#10B981" style="background:#10B981;" title="Verde Esmeralda"></button>
+                <button class="color-swatch-btn" data-color="#8B5CF6" style="background:#8B5CF6;" title="Violeta Creativo"></button>
+              </div>
+
+              <div class="custom-color-picker-row">
+                <input type="color" id="customColorPicker" class="custom-color-input" value="#FFFFFF" />
+                <span style="font-size: 0.8rem; color: var(--text-muted);">Color libre:</span>
+                <span id="customColorHex" class="custom-color-hex">#FFFFFF</span>
+              </div>
+            </div>
+
+            <!-- Panel: Degradados -->
+            <div id="bgPanelGradient" class="hidden">
+              <div class="gradient-swatches-grid">
+                <button class="gradient-swatch-btn active" data-gradient="linear-gradient(135deg, #f6d365 0%, #fda085 100%)" style="background: linear-gradient(135deg, #f6d365 0%, #fda085 100%);" title="Atardecer" aria-label="Degradado atardecer"></button>
+                <button class="gradient-swatch-btn" data-gradient="linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);" title="Océano" aria-label="Degradado océano"></button>
+                <button class="gradient-swatch-btn" data-gradient="linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%)" style="background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%);" title="Lavanda" aria-label="Degradado lavanda"></button>
+                <button class="gradient-swatch-btn" data-gradient="radial-gradient(circle, #f8fafc 0%, #cbd5e1 100%)" style="background: radial-gradient(circle, #f8fafc 0%, #cbd5e1 100%);" title="Estudio suave" aria-label="Degradado estudio suave"></button>
+                <button class="gradient-swatch-btn" data-gradient="linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)" style="background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);" title="Estudio nocturno" aria-label="Degradado estudio nocturno"></button>
+                <button class="gradient-swatch-btn" data-gradient="linear-gradient(135deg, #ff758c 0%, #ff7eb3 100%)" style="background: linear-gradient(135deg, #ff758c 0%, #ff7eb3 100%);" title="Frutos rojos" aria-label="Degradado frutos rojos"></button>
+              </div>
+            </div>
+
+            <!-- Panel: Imagen Personalizada -->
+            <div id="bgPanelImage" class="hidden">
+              <input type="file" id="customBgFileInput" accept="image/*" style="display:none;" />
+              <div id="customBgDropzone" class="custom-bg-dropzone" role="button" tabindex="0">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--primary); margin-bottom:0.35rem;"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <div style="font-size:0.82rem; font-weight:600;">Subir imagen de fondo</div>
+                <div style="font-size:0.72rem; color:var(--text-subtle);">JPG, PNG o WEBP</div>
+              </div>
+
+              <div id="customBgPreviewRow" class="custom-bg-preview">
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                  <img id="customBgThumb" class="custom-bg-thumb" alt="Fondo" />
+                  <span style="font-size:0.75rem; color:var(--text-muted); max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Fondo activo</span>
+                </div>
+                <button id="removeCustomBgBtn" class="btn-icon" style="width:26px; height:26px;" title="Quitar fondo">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+              <!-- Desenfoque / Blur de fondo (opcional) -->
+              <div class="slider-row">
+                <div class="slider-header">
+                  <span>Desenfoque del fondo</span>
+                  <span id="blurVal">0</span>
+                </div>
+                <input type="range" id="bgBlurInput" class="range-input" min="0" max="25" value="0" />
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Ajustes de la Imagen Recortada (Brillo, Contraste, Saturación) -->
+          <div style="border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+            <div class="control-group-title" style="margin-bottom: 0.85rem;">
+              <span>Ajustes del Recorte</span>
+              <button type="button" id="resetAdjustmentsBtn" class="btn-text-action" title="Restablecer brillo, contraste y saturación a 100%">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                Restablecer
+              </button>
+            </div>
+
+            <!-- Slider de Brillo -->
+            <div style="margin-bottom: 0.75rem;">
+              <div class="slider-header">
+                <span style="display:flex; align-items:center; gap:0.4rem;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                  Brillo
+                </span>
+                <span id="brightnessVal" style="font-family: monospace; font-size: 0.8rem;">100%</span>
+              </div>
+              <input type="range" id="brightnessInput" class="range-input" min="20" max="200" value="100" />
+            </div>
+
+            <!-- Slider de Contraste -->
+            <div style="margin-bottom: 0.75rem;">
+              <div class="slider-header">
+                <span style="display:flex; align-items:center; gap:0.4rem;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20Z"/></svg>
+                  Contraste
+                </span>
+                <span id="contrastVal" style="font-family: monospace; font-size: 0.8rem;">100%</span>
+              </div>
+              <input type="range" id="contrastInput" class="range-input" min="20" max="200" value="100" />
+            </div>
+
+            <!-- Slider de Saturación -->
+            <div>
+              <div class="slider-header">
+                <span style="display:flex; align-items:center; gap:0.4rem;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                  Saturación
+                </span>
+                <span id="saturationVal" style="font-family: monospace; font-size: 0.8rem;">100%</span>
+              </div>
+              <input type="range" id="saturationInput" class="range-input" min="0" max="200" value="100" />
+            </div>
+          </div>
+
+          <!-- Efectos Visuales Pro (Sombra y Contorno Sticker) -->
+          <div style="border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+            <div class="control-group-title" style="margin-bottom: 0.85rem;">
+              <span style="display:flex; align-items:center; gap:0.4rem;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                Efectos Pro
+              </span>
+              <button type="button" id="resetEffectsBtn" class="btn-text-action" title="Desactivar sombra y contorno">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                Restablecer
+              </button>
+            </div>
+
+            <!-- Sombra Suave 3D -->
+            <div id="shadowCard" class="pro-effect-card">
+              <div class="pro-effect-header">
+                <label class="toggle-switch-wrap">
+                  <input type="checkbox" id="shadowToggle" class="toggle-input" />
+                  <span class="toggle-slider"></span>
+                  <span style="font-weight:600; font-size:0.8rem;">Sombra Suave 3D</span>
+                </label>
+                <span id="shadowBadge" class="badge-mini">Inactiva</span>
+              </div>
+              <div id="shadowControlsWrap" class="hidden" style="margin-top:0.75rem; display:flex; flex-direction:column; gap:0.6rem;">
+                <div>
+                  <div class="slider-header">
+                    <span>Desenfoque (Blur)</span>
+                    <span id="shadowBlurVal">25px</span>
+                  </div>
+                  <input type="range" id="shadowBlurInput" class="range-input" min="0" max="60" value="25" />
+                </div>
+                <div>
+                  <div class="slider-header">
+                    <span>Desplazamiento Vertical</span>
+                    <span id="shadowOffsetYVal">15px</span>
+                  </div>
+                  <input type="range" id="shadowOffsetYInput" class="range-input" min="-30" max="50" value="15" />
+                </div>
+                <div>
+                  <div class="slider-header">
+                    <span>Opacidad de la sombra</span>
+                    <span id="shadowOpacityVal">35%</span>
+                  </div>
+                  <input type="range" id="shadowOpacityInput" class="range-input" min="5" max="100" value="35" />
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:0.2rem;">
+                  <span style="font-size:0.75rem; color:var(--text-muted);">Tono de sombra:</span>
+                  <div style="display:flex; align-items:center; gap:0.4rem;">
+                    <input type="color" id="shadowColorPicker" class="custom-color-input" style="width:24px; height:24px;" value="#000000" />
+                    <span id="shadowColorHex" style="font-family:monospace; font-size:0.75rem;">#000000</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Borde Pegatina / Sticker Die-cut -->
+            <div id="stickerCard" class="pro-effect-card" style="margin-top:0.75rem;">
+              <div class="pro-effect-header">
+                <label class="toggle-switch-wrap">
+                  <input type="checkbox" id="stickerToggle" class="toggle-input" />
+                  <span class="toggle-slider"></span>
+                  <span style="font-weight:600; font-size:0.8rem;">Borde Pegatina (Sticker)</span>
+                </label>
+                <span id="stickerBadge" class="badge-mini">Inactivo</span>
+              </div>
+              <div id="stickerControlsWrap" class="hidden" style="margin-top:0.75rem; display:flex; flex-direction:column; gap:0.6rem;">
+                <div>
+                  <div class="slider-header">
+                    <span>Grosor del Borde</span>
+                    <span id="stickerWidthVal">12px</span>
+                  </div>
+                  <input type="range" id="stickerWidthInput" class="range-input" min="2" max="35" value="12" />
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:0.2rem;">
+                  <span style="font-size:0.75rem; color:var(--text-muted);">Color del contorno:</span>
+                  <div style="display:flex; align-items:center; gap:0.4rem;">
+                    <input type="color" id="stickerColorPicker" class="custom-color-input" style="width:24px; height:24px;" value="#FFFFFF" />
+                    <span id="stickerColorHex" style="font-family:monospace; font-size:0.75rem;">#FFFFFF</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transformación y Proporción del Lienzo -->
+          <div style="border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+            <div class="control-group-title" style="margin-bottom: 0.65rem;">
+              <span style="display:flex; align-items:center; gap:0.4rem;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                Transformación y Lienzo
+              </span>
+              <button type="button" id="resetTransformBtn" class="btn-text-action" title="Restablecer giro y proporción a original">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                Restablecer
+              </button>
+            </div>
+
+            <!-- Botones de volteo y rotación -->
+            <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-bottom: 0.85rem;">
+              <button type="button" id="flipHBtn" class="transform-btn" title="Voltear Horizontal (tecla H)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                Voltear H
+              </button>
+              <button type="button" id="flipVBtn" class="transform-btn" title="Voltear Vertical (tecla V)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 10 12 15 17 10"/><line x1="12" y1="3" x2="12" y2="15"/><line x1="12" y1="21" x2="12" y2="21"/></svg>
+                Voltear V
+              </button>
+              <button type="button" id="rotateBtn" class="transform-btn" title="Girar 90° hacia la derecha (tecla R)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                Rotar 90°
+              </button>
+            </div>
+
+            <!-- Relación de Aspecto / Canvas Preset -->
+            <div>
+              <span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.4rem;">Preset de Lienzo (Redes Sociales):</span>
+              <div class="aspect-pills">
+                <button type="button" class="aspect-pill-btn active" data-aspect="original" title="Tamaño original">Original</button>
+                <button type="button" class="aspect-pill-btn" data-aspect="1:1" title="Cuadrado (1:1) - Post / Avatar / Tienda">1:1</button>
+                <button type="button" class="aspect-pill-btn" data-aspect="9:16" title="Vertical (9:16) - Stories / Reels / TikTok">9:16</button>
+                <button type="button" class="aspect-pill-btn" data-aspect="16:9" title="Horizontal (16:9) - YouTube / Banner">16:9</button>
+                <button type="button" class="aspect-pill-btn" data-aspect="4:5" title="Vertical (4:5) - Feed Instagram">4:5</button>
+              </div>
+            </div>
+
+            <!-- Botón para aplicar ajustes actuales a todo el lote -->
+            <div style="margin-top:0.85rem;">
+              <button type="button" id="applyToAllBatchBtn" class="btn-clipboard" style="font-size:0.76rem; padding:0.45rem 0.6rem;" title="Propagar fondo, filtros de color, sombras y lienzo a todas las imágenes en cola">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                <span>Aplicar estos ajustes a todo el lote</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Opciones de Exportación y Descarga -->
+          <div class="export-box">
+            <div class="control-group-title" style="margin-bottom:0.5rem;">
+              <span>Exportar Foto Actual</span>
+            </div>
+
+            <!-- Formato: PNG vs JPG -->
+            <div class="format-pills">
+              <button id="formatPngBtn" class="format-pill-btn active">PNG (Transparente o Fondo)</button>
+              <button id="formatJpgBtn" class="format-pill-btn">JPG (Con Fondo)</button>
+            </div>
+
+            <!-- Slider de calidad para JPG -->
+            <div id="jpgQualityRow" class="hidden" style="margin-top:0.35rem;">
+              <div class="slider-header">
+                <span>Calidad JPG</span>
+                <span id="jpgQualityVal">92%</span>
+              </div>
+              <input type="range" id="jpgQualityInput" class="range-input" min="50" max="100" value="92" />
+            </div>
+
+            <!-- Escala de resolución de exportación -->
+            <div style="margin-top:0.25rem;">
+              <div class="slider-header" style="margin-bottom:0.3rem;">
+                <span>Resolución de Salida</span>
+                <span id="exportScaleVal">100% (original)</span>
+              </div>
+              <div class="format-pills">
+                <button type="button" class="scale-pill-btn active" data-scale="1.0">100%</button>
+                <button type="button" class="scale-pill-btn" data-scale="0.75">75%</button>
+                <button type="button" class="scale-pill-btn" data-scale="0.5">50%</button>
+              </div>
+            </div>
+
+            <!-- Caja de Estimación de Salida -->
+            <div id="exportEstimateBadge" class="export-estimate-box">
+              <div style="display:flex; align-items:center; gap:0.4rem; color:var(--text-muted); font-size:0.75rem;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span>Estimación:</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:0.5rem; font-family:monospace; font-size:0.75rem;">
+                <span id="estDimensions">0 × 0 px</span>
+                <span style="color:var(--text-subtle);">•</span>
+                <span id="estFileSize" style="color:var(--primary); font-weight:600;">~0 KB</span>
+              </div>
+            </div>
+            <p id="jpgFillHint" class="engine-hint hidden">JPG no admite transparencia: el fondo transparente se exporta en blanco.</p>
+
+            <!-- Botón principal de Descarga de la imagen actual -->
+            <button id="downloadBtn" class="btn-download-primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Descargar Foto Actual</span>
+            </button>
+
+            <!-- Botón de Copiar al Portapapeles -->
+            <button id="copyClipboardBtn" class="btn-clipboard" title="Copiar al portapapeles con canal alfa (Ctrl+C)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Copiar al Portapapeles</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+      <!-- Banner Oficial del Creador: Un Fantasma en el Sistema -->
+      <a href="https://www.unfantasmaenelsistema.com/" target="_blank" rel="noopener noreferrer" class="footer-creator-card" title="Visitar Un Fantasma en el Sistema (Sitio Web Oficial)">
+        <div class="footer-logo-wrapper">
+          <img src="./logo.png" alt="Logo de Un Fantasma en el Sistema" class="footer-logo-img" />
+        </div>
+        <div class="footer-creator-info">
+          <span class="footer-creator-tag">Sitio Web Oficial</span>
+          <span class="footer-creator-title">Un Fantasma en el Sistema</span>
+          <span class="footer-creator-url">
+            https://www.unfantasmaenelsistema.com/
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </span>
+        </div>
+      </a>
+
+      <div>ClearCut — segmentación con ISNet (IMG.LY) sobre ONNX Runtime Web, ejecutada en tu navegador.</div>
+      <div class="footer-links">
+        <a href="https://www.unfantasmaenelsistema.com/" target="_blank" rel="noopener noreferrer" style="color: var(--primary); font-weight: 600;">unfantasmaenelsistema.com</a>
+        <span>•</span>
+        <a href="https://github.com/imgly/background-removal-js" target="_blank" rel="noopener noreferrer">@imgly/background-removal</a>
+        <span>•</span>
+        <a href="https://github.com/unfantasmaenelsistema/ClearCut" target="_blank" rel="noopener noreferrer">Código fuente</a>
+        <span>•</span>
+        <a href="https://github.com/unfantasmaenelsistema/ClearCut#créditos-y-licencia" target="_blank" rel="noopener noreferrer">Licencias (MIT + AGPL-3.0)</a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Modal de Atajos de Teclado -->
+  <div id="shortcutsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Atajos de teclado">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="8" x2="6" y2="8"/><line x1="10" y1="8" x2="10" y2="8"/><line x1="14" y1="8" x2="14" y2="8"/><line x1="18" y1="8" x2="18" y2="8"/><line x1="6" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="18" y2="12"/><line x1="8" y1="16" x2="16" y2="16"/></svg>
+          <span>Atajos de teclado</span>
+        </div>
+        <button id="closeShortcutsBtn" class="btn-icon" style="width:28px; height:28px;" title="Cerrar modal (Esc)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="18" x2="18" y2="6"/></svg>
+        </button>
+      </div>
+      <div class="shortcut-list">
+        <div class="shortcut-item">
+          <span>Descargar foto actual</span>
+          <span class="shortcut-key">Ctrl/Cmd + S o D</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Copiar al portapapeles</span>
+          <span class="shortcut-key">Ctrl/Cmd + C</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Ver original / ver recorte</span>
+          <span class="shortcut-key">Espacio</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Voltear Horizontal</span>
+          <span class="shortcut-key">H</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Voltear Vertical</span>
+          <span class="shortcut-key">V</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Rotar 90° a la derecha</span>
+          <span class="shortcut-key">R</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Aumentar / Reducir Zoom</span>
+          <span class="shortcut-key">+ / -</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Restablecer Zoom (100%)</span>
+          <span class="shortcut-key">0</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Imagen anterior / siguiente del lote</span>
+          <span class="shortcut-key">← / →</span>
+        </div>
+        <div class="shortcut-item">
+          <span>Ver este diálogo</span>
+          <span class="shortcut-key">?</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <iframe id="engineFrame" data-src="./engine.html" title="Motor de recorte IA" aria-hidden="true" tabindex="-1" style="position:fixed;left:-10000px;top:-10000px;width:1px;height:1px;border:0;"></iframe>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
