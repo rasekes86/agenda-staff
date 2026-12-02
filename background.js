@@ -1,6 +1,17 @@
 // Background Service Worker for AGENDA STAFF
 // v5.23.20 - Con notificaciones (excluye eventos completados)
 
+chrome.windows.onRemoved.addListener(async windowId => {
+  try {
+    const stored = await chrome.storage.local.get('eguzPinnedWindowId');
+    if (stored.eguzPinnedWindowId !== windowId) return;
+    await chrome.storage.local.remove('eguzPinnedWindowId');
+    await chrome.storage.sync.set({ enabled: false });
+  } catch (error) {
+    console.warn('[Eguz] No se pudo liberar la ventana fijada:', error);
+  }
+});
+
 // Open side panel when extension icon is clicked
 chrome.action.onClicked.addListener((tab) => {
   chrome.sidePanel.open({ windowId: tab.windowId });
@@ -60,7 +71,58 @@ async function clearPendingSignatureCrop() {
 }
 
 // Listen for messages from sidepanel
+const EGUZ_ALLOWED_EMAIL = 'eguzkine.urrejola@workout-events.com';
+
+async function isEguzAllowedAccount() {
+  const stored = await chrome.storage.local.get(['session', 'user']);
+  const session = stored.session;
+  const expiresAt = Number(session?.expires_at || 0);
+  return Boolean(session?.access_token && (!expiresAt || expiresAt > Math.floor(Date.now() / 1000)) &&
+    String(stored.user?.email || '').trim().toLowerCase() === EGUZ_ALLOWED_EMAIL);
+}
+
+async function getEguzControlState() {
+  const allowed = await isEguzAllowedAccount();
+  const [tabs, local, sync] = await Promise.all([
+    chrome.tabs.query({ active: true, lastFocusedWindow: true }),
+    chrome.storage.local.get('eguzPinnedWindowId'),
+    chrome.storage.sync.get({ enabled: false })
+  ]);
+  return { authorized: allowed, windowId: tabs[0]?.windowId ?? null, pinnedWindowId: local.eguzPinnedWindowId ?? null, enabled: Boolean(sync.enabled) };
+}
+
+async function toggleEguzForCurrentWindow() {
+  if (!await isEguzAllowedAccount()) return { success: false, error: 'Eguz solo está disponible para la cuenta autorizada.' };
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const windowId = tab?.windowId;
+  if (windowId == null) return { success: false, error: 'No se pudo identificar la ventana activa de Chrome.' };
+  const [local, sync] = await Promise.all([
+    chrome.storage.local.get('eguzPinnedWindowId'),
+    chrome.storage.sync.get({ enabled: false })
+  ]);
+  const alreadyHere = Boolean(sync.enabled && local.eguzPinnedWindowId === windowId);
+  if (alreadyHere) {
+    await chrome.storage.sync.set({ enabled: false });
+    await chrome.storage.local.remove('eguzPinnedWindowId');
+    return { success: true, enabled: false, windowId, pinnedWindowId: null };
+  }
+  await chrome.storage.local.set({ eguzPinnedWindowId: windowId });
+  await chrome.storage.sync.set({ enabled: true });
+  return { success: true, enabled: true, windowId, pinnedWindowId: windowId };
+}
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === 'EGUZ_GET_WINDOW_CONTEXT') {
+    sendResponse({ windowId: sender.tab?.windowId ?? null });
+    return true;
+  }
+  if (message.type === 'EGUZ_GET_CONTROL_STATE') {
+    getEguzControlState().then(sendResponse).catch(error => sendResponse({ authorized: false, error: error.message }));
+    return true;
+  }
+  if (message.type === 'EGUZ_TOGGLE_CURRENT_WINDOW') {
+    toggleEguzForCurrentWindow().then(sendResponse).catch(error => sendResponse({ success: false, error: error.message }));
+    return true;
+  }
   if (message.type === 'START_NOTIFICATION_CHECK') {
     startNotificationCheck();
     sendResponse({ success: true });

@@ -5500,7 +5500,8 @@ function previewTemplateTextGroup(groupName, rawValues) {
 }
 
 async function previewTemplatePeople(rawText, mode) {
-  const people = parseTemplatePeople(rawText);
+  const parsed = deduplicateTemplatePeople(parseTemplatePeople(rawText));
+  const { people, duplicates } = parsed;
   if (!people.length) { showStatus('Pega al menos una persona', 'error'); return; }
   const groups = getTemplateGroups();
   const names = groups.NOMBRE || [];
@@ -5539,6 +5540,7 @@ async function previewTemplatePeople(rawText, mode) {
     };
   });
   const warnings = [];
+  if (duplicates.length) warnings.push(describeTemplateDuplicates(duplicates));
   const peopleWithDni = people.filter(person => person.dni).length;
   if (individual) {
     if (!names.length) warnings.push('La plantilla no tiene campo de nombre; los PDFs no incluirán los nombres.');
@@ -5754,11 +5756,52 @@ function parseTemplatePeople(rawText) {
   return people;
 }
 
+function normalizeTemplateDuplicateName(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+}
+
+function normalizeTemplateDuplicateDni(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function deduplicateTemplatePeople(inputPeople) {
+  const people = [];
+  const duplicates = [];
+  for (const input of inputPeople) {
+    const person = { ...input };
+    const nameKey = normalizeTemplateDuplicateName(person.name);
+    if (!nameKey) continue;
+    const matchingNames = people.filter(existing => normalizeTemplateDuplicateName(existing.name) === nameKey);
+    const dniKey = normalizeTemplateDuplicateDni(person.dni);
+    let match = dniKey ? matchingNames.find(existing => normalizeTemplateDuplicateDni(existing.dni) === dniKey) : null;
+    if (!match && matchingNames.length === 1) {
+      const existingDni = normalizeTemplateDuplicateDni(matchingNames[0].dni);
+      if (!dniKey || !existingDni) match = matchingNames[0];
+    }
+    if (match) {
+      if (!match.dni && person.dni) match.dni = person.dni;
+      duplicates.push(person);
+    } else {
+      people.push(person);
+    }
+  }
+  return { people, duplicates };
+}
+
+function describeTemplateDuplicates(duplicates) {
+  const names = [...new Set(duplicates.map(person => person.name))];
+  const preview = names.slice(0, 5).join('; ');
+  const suffix = names.length > 5 ? ' y ' + (names.length - 5) + ' más' : '';
+  return 'Se omitirá' + (duplicates.length === 1 ? '' : 'n') + ' ' + duplicates.length +
+    ' repetido' + (duplicates.length === 1 ? '' : 's') + ': ' + preview + suffix +
+    '. Se procesará una sola copia de cada persona.';
+}
+
 async function fillTemplatePeople(rawText) {
   const activeDoc = getActiveDoc();
-  const people = parseTemplatePeople(rawText);
+  const { people } = deduplicateTemplatePeople(parseTemplatePeople(rawText));
   if (!activeDoc || !people.length) { showStatus('Pega al menos una persona', 'error'); return; }
-  if (!people.length) { showStatus('No se han podido interpretar los nombres', 'error'); return; }
 
   const groups = getTemplateGroups();
   const nameSlots = groups.NOMBRE || [];
@@ -6715,7 +6758,7 @@ function showIndividualGenerationReport(generated, missing, failed, zipName = ''
 
 async function generateIndividualTemplatePdfs(rawText) {
   const activeDoc = getActiveDoc();
-  const people = parseTemplatePeople(rawText);
+  const { people } = deduplicateTemplatePeople(parseTemplatePeople(rawText));
   if (!activeDoc?.originalPdfBytes || !activeDoc.activeTemplate) { showStatus('Aplica primero una plantilla al PDF', 'error'); return; }
   if (!people.length) { showStatus('Pega al menos una persona', 'error'); return; }
   const hasSignatureField = Object.values(activeDoc.elements).some(page => page.some(element => normalizeText(element.templateFieldKey || element.fieldGroup || '').toUpperCase() === 'FIRMA'));

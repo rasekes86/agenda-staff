@@ -930,27 +930,31 @@ function setupListeners() {
   const eguzButton = $('btnToggleEguz');
   const eguzLabel = $('eguzToggleLabel');
   const refreshEguzToggle = async () => {
-    const allowed = await hasEguzAccess();
-    eguzButton.hidden = !allowed;
-    if (!allowed) return;
-    const stored = await chrome.storage.sync.get({ enabled: false });
-    eguzButton.setAttribute('aria-pressed', String(Boolean(stored.enabled)));
-    eguzLabel.textContent = stored.enabled ? 'Eguz está activado' : 'Eguz está desactivado';
-    eguzButton.title = stored.enabled ? 'Desactivar Eguz en las páginas' : 'Activar Eguz en las páginas';
+    const state = await chrome.runtime.sendMessage({ type: 'EGUZ_GET_CONTROL_STATE' });
+    eguzButton.hidden = !state?.authorized;
+    if (!state?.authorized) return;
+    const pinnedHere = state.enabled && state.windowId != null && state.pinnedWindowId === state.windowId;
+    const pinnedElsewhere = state.enabled && state.pinnedWindowId != null && !pinnedHere;
+    eguzButton.setAttribute('aria-pressed', String(pinnedHere));
+    eguzLabel.textContent = pinnedHere
+      ? 'Eguz está aquí · apagar'
+      : pinnedElsewhere ? 'Mover Eguz a esta ventana' : 'Activar Eguz en esta ventana';
+    eguzButton.title = pinnedHere
+      ? 'Apagar Eguz'
+      : pinnedElsewhere ? 'Mover Eguz a esta ventana' : 'Fijar Eguz en esta ventana';
   };
   void refreshEguzToggle();
   eguzButton.addEventListener('click', async () => {
-    if (!await hasEguzAccess()) {
-      eguzButton.hidden = true;
+    const result = await chrome.runtime.sendMessage({ type: 'EGUZ_TOGGLE_CURRENT_WINDOW' });
+    if (!result?.success) {
+      eguzLabel.textContent = result?.error || 'No se pudo cambiar Eguz';
       return;
     }
-    const stored = await chrome.storage.sync.get({ enabled: false });
-    await chrome.storage.sync.set({ enabled: !stored.enabled });
     await refreshEguzToggle();
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if ((areaName === 'sync' && changes.enabled) ||
-        (areaName === 'local' && (changes.user || changes.session))) {
+        (areaName === 'local' && (changes.user || changes.session || changes.eguzPinnedWindowId))) {
       void refreshEguzToggle();
     }
   });
