@@ -809,6 +809,8 @@ async function api(method, body, query = '') {
 
 const UPDATE_NOTICE_KEY = 'agendaStaffUpdateNotice';
 const UPDATE_NOTICE_DISMISSED_KEY = 'agendaStaffDismissedUpdateVersion';
+const UPDATE_CHECKED_AT_KEY = 'agendaStaffUpdateCheckedAt';
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const CHROME_WEB_STORE_URL = 'https://chromewebstore.google.com/detail/agenda-staff/ekcchmladlgpeclelelmiknlhdaknnhj';
 
 function compareExtensionVersions(left, right) {
@@ -858,6 +860,26 @@ async function loadExtensionUpdateNotice() {
     await renderExtensionUpdateNotice(stored[UPDATE_NOTICE_KEY]);
   } catch (error) {
     console.debug('No se pudo mostrar el aviso de actualización:', error);
+  }
+  void checkChromeStoreForUpdate();
+}
+
+// Chrome already checks the Web Store periodically. Ask for an immediate check
+// at most every six hours when someone opens Agenda Staff, so new releases are
+// noticed sooner without repeatedly calling the updater.
+async function checkChromeStoreForUpdate() {
+  try {
+    const stored = await chrome.storage.local.get(UPDATE_CHECKED_AT_KEY);
+    if (Date.now() - Number(stored[UPDATE_CHECKED_AT_KEY] || 0) < UPDATE_CHECK_INTERVAL_MS) return;
+    await chrome.storage.local.set({ [UPDATE_CHECKED_AT_KEY]: Date.now() });
+    const result = await chrome.runtime.requestUpdateCheck();
+    if (result?.status === 'update_available' && compareExtensionVersions(result.version, chrome.runtime.getManifest().version) > 0) {
+      const update = { status: 'available', version: result.version, detectedAt: Date.now() };
+      await chrome.storage.local.set({ [UPDATE_NOTICE_KEY]: update });
+      await renderExtensionUpdateNotice(update);
+    }
+  } catch (error) {
+    console.debug('No se pudo comprobar si hay una actualización en Chrome Web Store:', error);
   }
 }
 

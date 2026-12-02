@@ -709,6 +709,14 @@ chrome.runtime.onInstalled.addListener(details => {
     };
     void chrome.storage.local.set({ agendaStaffUpdateNotice: update });
   }
+  if (details.reason === 'update') {
+    void chrome.action.setBadgeText({ text: '' });
+    void chrome.storage.local.get('agendaStaffUpdateNotifiedVersion').then(stored => {
+      if (stored.agendaStaffUpdateNotifiedVersion) {
+        chrome.notifications.clear('agenda-staff-update-' + stored.agendaStaffUpdateNotifiedVersion);
+      }
+    });
+  }
   console.log('AGENDA STAFF v5.23.20 instalada');
   
   chrome.contextMenus.create({
@@ -725,6 +733,21 @@ chrome.runtime.onUpdateAvailable.addListener(details => {
     detectedAt: Date.now()
   };
   void chrome.storage.local.set({ agendaStaffUpdateNotice: update });
+  void chrome.action.setBadgeBackgroundColor({ color: '#2563eb' });
+  void chrome.action.setBadgeText({ text: '↑' });
+
+  const notificationId = 'agenda-staff-update-' + details.version;
+  void chrome.storage.local.get('agendaStaffUpdateNotifiedVersion').then(stored => {
+    if (stored.agendaStaffUpdateNotifiedVersion === details.version) return;
+    return chrome.storage.local.set({ agendaStaffUpdateNotifiedVersion: details.version }).then(() => {
+      chrome.notifications.create(notificationId, {
+        type: 'basic',
+        iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+        title: 'Actualización de Agenda Staff disponible',
+        message: 'Chrome la instalará automáticamente. Cierra y vuelve a abrir Agenda Staff para aplicarla.'
+      });
+    });
+  }).catch(error => console.warn('[Agenda Staff] No se pudo mostrar el aviso de actualización:', error));
 });
 
 
