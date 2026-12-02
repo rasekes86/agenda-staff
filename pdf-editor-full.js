@@ -5759,6 +5759,7 @@ async function fillTemplatePeople(rawText) {
   const people = parseTemplatePeople(rawText);
   if (!activeDoc || !people.length) { showStatus('Pega al menos una persona', 'error'); return; }
   if (!people.length) { showStatus('No se han podido interpretar los nombres', 'error'); return; }
+  window.Worki?.start('¡Rellenando la plantilla!');
 
   const groups = getTemplateGroups();
   const nameSlots = groups.NOMBRE || [];
@@ -5842,6 +5843,7 @@ async function fillTemplatePeople(rawText) {
   const missingText = missingSignatures.length ? ` · Sin firma: ${missingSignatures.join(', ')}` : '';
   const datesText = datesFilled ? ` · ${datesFilled} fechas` : '';
   showStatus(`${namesFilled} nombres · ${dniFilled} DNI · ${signaturesFilled} firmas${datesText}${missingText}`, missingSignatures.length ? 'error' : 'success');
+  window.Worki?.finish({ text: missingSignatures.length ? '¡Plantilla rellenada! Revisa las firmas que faltan.' : '¡Plantilla rellenada!', autoHide: 4000 });
 }
 
 function signatureMatchKey(value) {
@@ -6708,7 +6710,8 @@ function showIndividualGenerationReport(generated, missing, failed, zipName = ''
     <div class="modal-actions"><button class="btn-add" data-close>Cerrar</button></div>
   </div>`;
   document.body.appendChild(overlay);
-  const close = () => overlay.remove();
+  window.Worki?.finish({ count: generated });
+  const close = () => { overlay.remove(); window.Worki?.hide(); };
   overlay.querySelector('[data-close]').onclick = close;
   overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
 }
@@ -6722,6 +6725,7 @@ async function generateIndividualTemplatePdfs(rawText) {
   if (!hasSignatureField) { showStatus('La plantilla necesita al menos un campo FIRMA', 'error'); return; }
 
   $('fillTemplateModal')?.classList.remove('show');
+  window.Worki?.start('¡Generando tus PDF!');
   const generatedFiles = [];
   const previewItems = [];
   const missing = [];
@@ -6822,11 +6826,14 @@ async function generateIndividualTemplatePdfs(rawText) {
     progress.close();
 
     if (previewItems.length) {
+      window.Worki?.pause();
       const accepted = await confirmIndividualPdfPreviews(previewItems);
       if (!accepted) {
+        window.Worki?.hide();
         showStatus('Generación cancelada para que puedas revisar o ajustar las firmas', 'error');
         return;
       }
+      window.Worki?.start('¡Guardando tus PDF!');
     }
 
     let downloadedName = '';
@@ -6871,6 +6878,7 @@ async function generateIndividualTemplatePdfs(rawText) {
     showIndividualGenerationReport(generatedFiles.length, missing, failed, downloadedName);
   } catch (error) {
     document.querySelector('.individual-generation-overlay')?.remove();
+    window.Worki?.hide();
     showStatus(`No se pudieron generar los documentos: ${error.message}`, 'error');
   }
 }
@@ -6971,6 +6979,7 @@ function applyLightMode(active) {
   lightModeActive = Boolean(active);
   document.body.classList.toggle('light-mode', lightModeActive);
   canastaMode?.setLight(lightModeActive);
+  window.Worki?.setLight(lightModeActive);
   const btn = $('btnToggleLightMode');
   if (btn) {
     btn.classList.toggle('primary', lightModeActive);

@@ -1,0 +1,40 @@
+/* Workí — mascota que aparece al generar PDF y en "Proceso finalizado". Todo con prefijo wk- para no chocar con el resto. */
+.wk-root{
+  --wk-bubble:#1e293b;--wk-ink:#f8fafc;--wk-border:#334155;
+  position:fixed;right:28px;bottom:20px;z-index:2500;width:190px;
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  pointer-events:none;font-family:inherit;transition:opacity .25s ease}
+.wk-root[hidden]{display:none}
+.wk-root.wk-light{--wk-bubble:#fff;--wk-ink:#1b1f3b;--wk-border:#e2e8f0}
+.wk-root.wk-out{opacity:0}
+.wk-bubble{max-width:220px;background:var(--wk-bubble);color:var(--wk-ink);border:1px solid var(--wk-border);
+  border-radius:14px 14px 4px 14px;padding:9px 13px;font-size:13px;font-weight:700;line-height:1.3;text-align:center;
+  box-shadow:0 8px 22px rgba(0,0,0,.28)}
+.wk-figure{width:150px;height:141px;transform-origin:50% 100%}
+.wk-figure svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 6px 8px rgba(0,0,0,.25))}
+.wk-shadow{width:110px;height:9px;margin-top:-10px;border-radius:50%;background:rgba(0,0,0,.35);transform-origin:center}
+
+/* saltando mientras se genera */
+.wk-jump .wk-figure{animation:wk-jump .8s ease-in-out infinite}
+.wk-jump .wk-shadow{animation:wk-shadow .8s ease-in-out infinite}
+.wk-jump .wk-bubble{margin-bottom:60px}
+.wk-celebrate .wk-bubble{margin-bottom:34px}
+@keyframes wk-jump{0%,100%{transform:translateY(0) scale(1,1)}12%{transform:translateY(0) scale(1.06,.88)}
+  45%{transform:translateY(-56px) scale(.97,1.05)}80%{transform:translateY(0) scale(1.04,.93)}}
+@keyframes wk-shadow{45%{transform:scale(.55);opacity:.5}}
+
+/* proceso finalizado: entra con un brinco y celebra */
+.wk-celebrate .wk-figure{animation:wk-pop .55s ease-out both,wk-hop 1.4s ease-in-out .55s 2}
+.wk-celebrate .wk-bubble,.wk-oops .wk-bubble{animation:wk-in .35s ease-out both}
+.wk-celebrate .wk-confetti{animation:wk-confetti 1.2s ease-out both}
+@keyframes wk-pop{0%{transform:scale(.6) translateY(20px);opacity:0}60%{transform:scale(1.08) translateY(-8px);opacity:1}100%{transform:none}}
+@keyframes wk-hop{0%,100%{transform:none}25%{transform:translateY(-30px) rotate(-4deg)}50%{transform:none}70%{transform:translateY(-14px) rotate(3deg)}}
+@keyframes wk-confetti{0%{transform:translateY(30px);opacity:0}40%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes wk-in{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+
+/* sin PDF generados */
+.wk-oops .wk-figure{animation:wk-pop .55s ease-out both,wk-shake .8s ease-in-out .55s}
+@keyframes wk-shake{20%{transform:rotate(-6deg)}40%{transform:rotate(5deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
+
+@media (max-width:700px){.wk-root{right:12px;bottom:12px;width:140px}.wk-figure{width:110px;height:104px}}
+@media (prefers-reduced-motion:reduce){.wk-root *{animation:none!important}}
