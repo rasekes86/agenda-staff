@@ -16,8 +16,6 @@
   let data, dataPromise, root, img, bubble, wrap;
   let running = false;
   let isAllowedUser = false;
-  let isPinnedWindow = false;
-  let browserWindowId = null;
   let restoredPosition = null;
   let rafId = null;
   let lastPaint = 0;
@@ -45,30 +43,20 @@
     );
   }
 
-  async function refreshPinnedWindow() {
-    const stored = await chrome.storage.local.get(['eguzPinnedWindowId', 'eguzPosition']);
-    isPinnedWindow = browserWindowId != null && stored.eguzPinnedWindowId === browserWindowId;
-    restoredPosition = stored.eguzPosition || null;
-  }
-
   async function refreshPageAuthorization() {
     await refreshUserAccess();
-    await refreshPinnedWindow();
     await apply();
   }
 
   async function init() {
-    const [local, stored, context] = await Promise.all([
-      chrome.storage.local.get(['session', 'user', 'eguzPinnedWindowId', 'eguzPosition']),
+    const [local, stored] = await Promise.all([
+      chrome.storage.local.get(['session', 'user', 'eguzPosition']),
       chrome.storage.sync.get(DEFAULTS),
-      chrome.runtime.sendMessage({ type: 'EGUZ_GET_WINDOW_CONTEXT' }).catch(() => null),
     ]);
-    browserWindowId = context?.windowId ?? null;
     isAllowedUser = Boolean(
       sessionIsValid(local.session) &&
       String(local.user?.email || '').trim().toLowerCase() === ALLOWED_EMAIL
     );
-    isPinnedWindow = browserWindowId != null && local.eguzPinnedWindowId === browserWindowId;
     restoredPosition = local.eguzPosition || null;
     settings = { ...DEFAULTS, ...stored };
 
@@ -78,8 +66,7 @@
           void refreshPageAuthorization();
           return;
         }
-        if (changes.eguzPinnedWindowId) void refreshPinnedWindow().then(apply);
-        if (changes.eguzPosition && isPinnedWindow) {
+        if (changes.eguzPosition) {
           restoredPosition = changes.eguzPosition.newValue || null;
           applyStoredPosition(restoredPosition);
         }
@@ -107,17 +94,17 @@
   }
 
   async function apply() {
-    const on = isAllowedUser && isPinnedWindow && settings.enabled && !settings.disabledSites.includes(host);
+    const on = isAllowedUser && settings.enabled && !settings.disabledSites.includes(host);
     if (!on) {
       if (running) unmount();
       return;
     }
     try {
       await ensureFrames();
-      if (!running && isAllowedUser && isPinnedWindow && settings.enabled && !settings.disabledSites.includes(host)) {
+      if (!running && isAllowedUser && settings.enabled && !settings.disabledSites.includes(host)) {
         const local = await chrome.storage.local.get('eguzPosition');
         restoredPosition = local.eguzPosition || restoredPosition;
-        if (isAllowedUser && isPinnedWindow && settings.enabled) mount();
+        if (isAllowedUser && settings.enabled) mount();
       }
     } catch (error) {
       console.warn('[Eguz]', error);
@@ -181,7 +168,7 @@
   }
 
   function applyStoredPosition(position) {
-    if (!running || !isPinnedWindow || !position || !Number.isFinite(position.x) || !Number.isFinite(position.y) || fox.dragging) return;
+    if (!running || !position || !Number.isFinite(position.x) || !Number.isFinite(position.y) || fox.dragging) return;
     fox.x = Math.max(40, Math.min(innerWidth - 40, position.x * innerWidth));
     fox.y = Math.max(0, Math.min(innerHeight - 40, position.y * innerHeight));
     fox.vy = 0;

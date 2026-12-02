@@ -381,10 +381,9 @@ const EGUZ_ALLOWED_EMAIL = 'eguzkine.urrejola@workout-events.com';
 
 async function hasEguzAccess() {
   const stored = await chrome.storage.local.get(['session', 'user']);
-  const session = stored.session;
-  const expiresAt = Number(session?.expires_at || 0);
-  const sessionIsValid = Boolean(session?.access_token && (!expiresAt || expiresAt > Math.floor(Date.now() / 1000)));
-  return Boolean(sessionIsValid && String(stored.user?.email || '').trim().toLowerCase() === EGUZ_ALLOWED_EMAIL);
+  const expiresAt = Number(stored.session?.expires_at || 0);
+  return Boolean(stored.session?.access_token && (!expiresAt || expiresAt > Math.floor(Date.now() / 1000)) &&
+    String(stored.user?.email || '').trim().toLowerCase() === EGUZ_ALLOWED_EMAIL);
 }
 const daysList = $('daysList');
 const modalOverlay = $('modalOverlay');
@@ -949,36 +948,28 @@ function setupListeners() {
   });
   
   $('btnLogout').addEventListener('click', handleLogout);
+
   const eguzButton = $('btnToggleEguz');
   const eguzLabel = $('eguzToggleLabel');
-  const eguzHelp = $('eguzHelp');
   const refreshEguzToggle = async () => {
-    const state = await chrome.runtime.sendMessage({ type: 'EGUZ_GET_CONTROL_STATE' });
-    eguzButton.hidden = !state?.authorized;
-    if (eguzHelp) eguzHelp.hidden = !state?.authorized;
-    if (!state?.authorized) return;
-    const pinnedHere = state.enabled && state.windowId != null && state.pinnedWindowId === state.windowId;
-    const pinnedElsewhere = state.enabled && state.pinnedWindowId != null && !pinnedHere;
-    eguzButton.setAttribute('aria-pressed', String(pinnedHere));
-    eguzLabel.textContent = pinnedHere
-      ? 'Eguz está aquí · apagar'
-      : pinnedElsewhere ? 'Mover Eguz a esta ventana' : 'Activar Eguz en esta ventana';
-    eguzButton.title = pinnedHere
-      ? 'Apagar Eguz'
-      : pinnedElsewhere ? 'Mover Eguz a esta ventana' : 'Fijar Eguz en esta ventana';
+    const allowed = await hasEguzAccess();
+    eguzButton.hidden = !allowed;
+    if (!allowed) return;
+    const stored = await chrome.storage.sync.get({ enabled: false });
+    eguzButton.setAttribute('aria-pressed', String(Boolean(stored.enabled)));
+    eguzLabel.textContent = stored.enabled ? 'Eguz está activado' : 'Eguz está desactivado';
+    eguzButton.title = stored.enabled ? 'Desactivar Eguz en las páginas' : 'Activar Eguz en las páginas';
   };
   void refreshEguzToggle();
   eguzButton.addEventListener('click', async () => {
-    const result = await chrome.runtime.sendMessage({ type: 'EGUZ_TOGGLE_CURRENT_WINDOW' });
-    if (!result?.success) {
-      eguzLabel.textContent = result?.error || 'No se pudo cambiar Eguz';
-      return;
-    }
+    if (!await hasEguzAccess()) return;
+    const stored = await chrome.storage.sync.get({ enabled: false });
+    await chrome.storage.sync.set({ enabled: !stored.enabled });
     await refreshEguzToggle();
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if ((areaName === 'sync' && changes.enabled) ||
-        (areaName === 'local' && (changes.user || changes.session || changes.eguzPinnedWindowId))) {
+        (areaName === 'local' && (changes.user || changes.session))) {
       void refreshEguzToggle();
     }
   });
