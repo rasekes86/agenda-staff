@@ -2738,9 +2738,12 @@ function showSignatureModal() {
 
 let editorSignatureIndexCache = null;
 let editorSignatureIndexCachedAt = 0;
+let editorSignatureCacheGeneration = 0;
+let editorSignatureSearchGeneration = 0;
 const EDITOR_SIGNATURE_INDEX_TTL = 60 * 1000;
 
 function invalidateEditorSignatureIndex() {
+  editorSignatureCacheGeneration++;
   editorSignatureIndexCache = null;
   editorSignatureIndexCachedAt = 0;
   editorSignatureCandidateCache.clear();
@@ -2793,25 +2796,29 @@ async function getEditorSignatureAssets(ids, headers) {
 
 const editorSignatureCandidateCache = new Map();
 
-async function getEditorSignatureCandidates(searchTerms, headers) {
+async function getEditorSignatureCandidates(searchTerms, headers, forceFresh = false) {
+  const cacheGeneration = editorSignatureCacheGeneration;
   const groups = await Promise.all(searchTerms.map(async term => {
     const tokens = String(term || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort((a, b) => b.length - a.length);
     const token = tokens[0];
     if (!token) return [];
     const cacheKey = token.toLocaleUpperCase('es-ES');
     const cached = editorSignatureCandidateCache.get(cacheKey);
-    if (cached && Date.now() - cached.at < EDITOR_SIGNATURE_INDEX_TTL) return cached.rows;
+    if (!forceFresh && cached && Date.now() - cached.at < EDITOR_SIGNATURE_INDEX_TTL) return cached.rows;
     const query = encodeURIComponent(`*${token}*`);
     const response = await fetchEditorSignatureRead(`${SUPABASE_URL}/rest/v1/signatures?select=id,name&name=ilike.${query}&order=name.asc&limit=500`, headers);
     if (!response.ok) throw new Error(`No se ha podido consultar la base de firmas (${response.status})`);
     const rows = await response.json();
-    editorSignatureCandidateCache.set(cacheKey, { at: Date.now(), rows });
+    // Ignore responses from searches that started before an upload/delete invalidated the cache.
+    if (cacheGeneration === editorSignatureCacheGeneration) {
+      editorSignatureCandidateCache.set(cacheKey, { at: Date.now(), rows });
+    }
     return rows;
   }));
   return groups.flat();
 }
 
-async function searchSignatures() {
+async function searchSignatures(forceFresh = false, expectedName = '') {
   const signatureSearchInput = $('signatureSearchInput');
   const signatureResults = $('signatureResults');
   
@@ -2824,7 +2831,8 @@ async function searchSignatures() {
   
   // Remove DNI/NIE from each search term automatically
   const searchTerms = searchInput.split('\n').map(term => removeDniNie(term.trim())).filter(term => term.length > 0);
-  if (searchTerms.length === 0) return;
+  if (searchTerms.length === 0) return false;
+  const searchGeneration = ++editorSignatureSearchGeneration;
   
   if (signatureResults) signatureResults.innerHTML = '<div class="signature-loading">Buscando...</div>';
   
@@ -2839,7 +2847,8 @@ async function searchSignatures() {
     
     // Ask Supabase only for likely name matches first. SVG/PNG payloads can be
     // very large, so assets are requested only for the matching rows.
-    const storedSignatures = await getEditorSignatureCandidates(searchTerms, headers);
+    const storedSignatures = await getEditorSignatureCandidates(searchTerms, headers, forceFresh);
+    if (searchGeneration !== editorSignatureSearchGeneration) return false;
     searchTerms.forEach(term => {
       storedSignatures.filter(sig => signatureNameMatches(term, sig.name)).forEach(sig => {
         if (!matchedSignatures.some(item => item.id === sig.id)) matchedSignatures.push(sig);
@@ -2848,13 +2857,18 @@ async function searchSignatures() {
     });
 
     const allSignatures = await getEditorSignatureAssets(matchedSignatures.map(signature => signature.id), headers);
+    if (searchGeneration !== editorSignatureSearchGeneration) return false;
     
     allSignatures.sort((a, b) => a.name.localeCompare(b.name));
     renderSignatureResultsWithMissing(allSignatures, searchTerms, foundNames);
+    return !expectedName || allSignatures.some(signature => signatureTokenKey(signature.name) === signatureTokenKey(expectedName));
     
   } catch (err) {
     console.error('Search error:', err);
-    if (signatureResults) signatureResults.innerHTML = '<div class="signature-empty">Error: ' + escapeHtml(err.message) + '</div>';
+    if (searchGeneration === editorSignatureSearchGeneration && signatureResults) {
+      signatureResults.innerHTML = '<div class="signature-empty">Error: ' + escapeHtml(err.message) + '</div>';
+    }
+    return false;
   }
 }
 
@@ -3073,7 +3087,15 @@ async function saveMissingSignature(name, processedBase64, suppliedSvg = '') {
   showStatus('✓ Firma guardada: ' + name, 'success');
   selectSignature(storageImage, name, vectorImage);
   invalidateEditorSignatureIndex();
-  searchSignatures();
+  // Refresh from Supabase without reloading the editor. Retry briefly in case the
+  // inserted row is not visible to a read immediately after the successful POST.
+  let refreshed = await searchSignatures(true, name);
+  for (const delay of [350, 800]) {
+    if (refreshed) break;
+    await new Promise(resolve => setTimeout(resolve, delay));
+    invalidateEditorSignatureIndex();
+    refreshed = await searchSignatures(true, name);
+  }
 }
 
 function closeSignatureCropTabChooser() {
