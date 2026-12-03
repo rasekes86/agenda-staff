@@ -151,7 +151,7 @@
     panel.querySelector('.wkp-lessons').innerHTML = W.LESSONS.map((l, i) => `
       ${l.group && l.group !== W.LESSONS[i - 1]?.group ? `<li class="wkp-group" role="presentation">${W.escapeHtml(l.group)}</li>` : ''}
       <li><button type="button" class="wkp-card${done.includes(l.id) ? ' is-done' : ''}" data-wkp="open" data-id="${l.id}">
-        <span class="wkp-card-icon" aria-hidden="true">${l.icon}</span>
+        <span class="wkp-card-icon" aria-hidden="true">${W.iconHtml(l)}</span>
         <span class="wkp-card-text"><strong>${W.escapeHtml(l.title)}</strong><small>${W.escapeHtml(l.sub)}</small></span>
         <span class="wkp-card-state" aria-label="${done.includes(l.id) ? 'Completada' : 'Pendiente'}">${done.includes(l.id) ? '✓' : '›'}</span>
       </button></li>`).join('');
@@ -166,7 +166,7 @@
     if (!current) return;
     step = 0;
     showView('lesson');
-    panel.querySelector('.wkp-lesson-icon').textContent = current.icon;
+    panel.querySelector('.wkp-lesson-icon').innerHTML = W.iconHtml(current);
     panel.querySelector('.wkp-lesson-title').textContent = current.title;
     say(W.rich(current.intro), 'explica', 'wkp-hop');
     panel.querySelector('.wkp-choose').hidden = false;
@@ -308,7 +308,7 @@
       return;
     }
     box.hidden = false;
-    box.innerHTML = found.map(l => `<button type="button" class="wkp-result" data-wkp="open" data-id="${l.id}"><span aria-hidden="true">${l.icon}</span> ${W.escapeHtml(l.title)} <span aria-hidden="true">›</span></button>`).join('');
+    box.innerHTML = found.map(l => `<button type="button" class="wkp-result" data-wkp="open" data-id="${l.id}"><span aria-hidden="true">${W.iconHtml(l)}</span> ${W.escapeHtml(l.title)} <span aria-hidden="true">›</span></button>`).join('');
     say(W.rich(found.length === 1 ? `¡Eso lo sé! Mira la lección **${found[0].title}**.` : `Creo que buscas **${found[0].title}**. También te puede servir lo de abajo.`) + announce(unlocked), 'explica', 'wk-point');
   }
 
