@@ -41,11 +41,12 @@ jobs:
           node --check worki-profesor.js
           node --check worki-monedas.js
           node --check worki-dudas.js
+          node --check notas-staff.js
           node --check mascota-evora/config.js
           node --check mascota-evora/content.js
           node --check mascota-evora/panel.js
           node -e 'global.window={}; require("./signature-vector.js"); const mask=new Uint8Array(100); for(let y=2;y<8;y++)for(let x=2;x<8;x++)mask[y*10+x]=1; const r=window.AgendaSignatureVector.maskToSvg(mask,10,10); if(!r.svg.includes("<path") || r.svg.includes("<image"))throw Error("SVG vector check failed"); console.log("SVG vector smoke test passed")'
-          node tests/release-5.16.29-test.js
+          node tests/release-5.16.30-test.js
           test -f clearcut/dist/engine.html
           test -f clearcut/dist/assets/resources.json
 
@@ -64,7 +65,7 @@ jobs:
             mascota/content.js mascota/frames.json mascota/sprites mascota-evora \
             pdf-lib.min.js pdf.min.js pdf.worker.min.js \
             screenshot-selector.js shared-utils.js \
-            sidepanel.css sidepanel.html sidepanel.js worki-core.css worki-core.js worki-guia.js worki-monedas.js worki-moneda.png worki-profesor.css worki-profesor.js worki-dudas.js \
+            sidepanel.css sidepanel.html sidepanel.js worki-core.css worki-core.js worki-guia.js worki-monedas.js worki-moneda.png worki-profesor.css worki-profesor.js worki-dudas.js notas-staff.js \
             signature-crop.css signature-crop.html signature-crop.js \
             signature-vector.js supabase-config.js \
             clearcut/dist clearcut/LICENSE clearcut/AGPL-3.0.txt clearcut/THIRD_PARTY_LICENSES.md clearcut/README.md clearcut/package.json clearcut/package-lock.json clearcut/index.html clearcut/engine.html clearcut/vite.config.js clearcut/scripts clearcut/src clearcut/public
@@ -74,7 +75,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           unzip -tq "AGENDA_STAFF_${VERSION}.zip"
-          python3 -c 'import json,zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); names=set(z.namelist()); m=json.loads(z.read("manifest.json")); expected=[p for s in m["content_scripts"] for p in s.get("js",[])+s.get("css",[])]+m["sandbox"]["pages"]+[m["background"]["service_worker"],m["side_panel"]["default_path"],"worki-dudas.js","mascota-evora/panel.js","mascota-evora/frames.json"]; assert all(p in names for p in expected),[p for p in expected if p not in names]; f=json.loads(z.read("mascota-evora/frames.json")); assert all("mascota-evora/sprites/"+s+".webp" in names for s in f["sizes"]); print("Manifest and new resources verified")' "AGENDA_STAFF_${VERSION}.zip"
+          python3 -c 'import json,zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); names=set(z.namelist()); m=json.loads(z.read("manifest.json")); expected=[p for s in m["content_scripts"] for p in s.get("js",[])+s.get("css",[])]+m["sandbox"]["pages"]+[m["background"]["service_worker"],m["side_panel"]["default_path"],"worki-dudas.js","notas-staff.js","mascota-evora/panel.js","mascota-evora/frames.json"]; assert all(p in names for p in expected),[p for p in expected if p not in names]; f=json.loads(z.read("mascota-evora/frames.json")); assert all("mascota-evora/sprites/"+s+".webp" in names for s in f["sizes"]); print("Manifest and new resources verified")' "AGENDA_STAFF_${VERSION}.zip"
 
       - name: Publish GitHub release
         env:
