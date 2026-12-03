@@ -1,7 +1,7 @@
-// Cuenta confirmada. Mantener assetsReady en false hasta incorporar los sprites.
+// Cuenta confirmada y recursos originales incorporados.
 globalThis.agendaEvoraPet = Object.freeze({
   email: 'evora.sanchez@workout-events.com',
-  assetsReady: false,
+  assetsReady: true,
   settingsKey: 'agendaEvoraPetSettings',
   canUse(stored) {
     const expiresAt = Number(stored.session?.expires_at || 0);
