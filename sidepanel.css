@@ -4941,3 +4941,26 @@ body {
 .worki-task-done{flex:0 0 28px;width:28px;height:28px;border:1px solid var(--bor);border-radius:6px;background:var(--bg2);color:var(--txt);font-size:17px;cursor:pointer}
 .worki-task-done:hover{color:#16a34a;border-color:#16a34a}.worki-task-done:disabled{opacity:.5;cursor:default}
 .worki-task-empty{padding:10px;color:var(--txt2);font-size:11px}
+/* El botón Añadir con texto necesita su ancho completo: la regla general de botones de 32 px tenía más prioridad. */
+@media (min-width:420px){.main-screen > .header > button.btn-add{width:76px;max-width:none;}}
+
+/* Notas Staff */
+.notas-staff{border-left-color:#f59e0b}
+.notas-staff-dot{background:#f59e0b}
+.notas-staff-count{color:#f59e0b}
+.notas-staff-form{display:flex;gap:6px;padding:8px 10px 4px;border-top:1px solid var(--bor)}
+.notas-staff-form input{flex:1;min-width:0;height:30px;padding:0 9px;border:1px solid var(--bor);border-radius:6px;background:var(--bg2);color:var(--txt);font:inherit;font-size:12px}
+.notas-staff-form input:focus{outline:none;border-color:#f59e0b}
+.notas-staff-add{flex:0 0 30px;height:30px;border:0;border-radius:6px;background:#f59e0b;color:#111;font-size:18px;font-weight:800;line-height:1;cursor:pointer}
+.notas-staff-add:disabled{opacity:.5;cursor:default}
+.notas-staff-hint{margin:0;padding:0 10px 8px;color:var(--txt2);font-size:10px;line-height:1.35}
+.notas-staff-check{flex:0 0 20px;width:20px;height:20px;border:1.5px solid var(--txt2);border-radius:5px;background:transparent;color:#fff;font-size:12px;font-weight:800;line-height:1;cursor:pointer;padding:0}
+.notas-staff-row.is-done .notas-staff-check{background:#16a34a;border-color:#16a34a}
+.notas-staff-row.is-done .notas-staff-text{text-decoration:line-through;color:var(--txt2)}
+.notas-staff-row.is-important{background:rgba(228,35,32,.10);border-left:3px solid #E42320}
+.notas-staff-row.is-important .notas-staff-text{font-weight:700}
+.notas-staff-del{flex:none;min-width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--txt2);font-size:16px;line-height:1;cursor:pointer;padding:0 4px}
+.notas-staff-del:hover{color:#E42320}
+.notas-staff-del.is-confirm{background:#E42320;color:#fff;font-size:11px;font-weight:700}
+@keyframes notasStaffPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}50%{box-shadow:0 0 0 4px rgba(245,158,11,.45)}}
+.notas-staff.is-reminder{animation:notasStaffPulse 1s ease-in-out 3}

@@ -170,6 +170,17 @@
           <div id="workiTasksList" class="worki-tasks-list" aria-live="polite"></div>
         </details>
       </section>
+      <section id="notasStaff" class="worki-tasks notas-staff" aria-label="Notas Staff" hidden>
+        <details open>
+          <summary><span class="worki-tasks-heading"><span class="worki-tasks-dot notas-staff-dot"></span>Notas Staff</span><span id="notasStaffCount" class="worki-tasks-count notas-staff-count">0</span></summary>
+          <form id="notasStaffForm" class="notas-staff-form" autocomplete="off">
+            <input id="notasStaffInput" type="text" maxlength="500" placeholder="Escribe una nota para el equipo…" aria-label="Nueva nota para el equipo">
+            <button type="submit" class="notas-staff-add" aria-label="Añadir nota">+</button>
+          </form>
+          <p class="notas-staff-hint">Se borran a los 7 días. Empieza por <strong>IMPORTANTE:</strong> para que se quede fija. No pongas DNI ni datos personales.</p>
+          <div id="notasStaffList" class="worki-tasks-list notas-staff-list" aria-live="polite"></div>
+        </details>
+      </section>
       <!-- Lista de días y eventos -->
       <div class="days-section">
         <div class="days-list" id="daysList">
@@ -541,6 +552,7 @@
   <script src="worki-guia.js"></script>
   <script src="worki-monedas.js"></script>
   <script src="worki-dudas.js"></script>
+  <script src="notas-staff.js"></script>
   <script src="worki-profesor.js"></script>
 </body>
 </html>
