@@ -45,7 +45,7 @@ jobs:
           node --check mascota-evora/content.js
           node --check mascota-evora/panel.js
           node -e 'global.window={}; require("./signature-vector.js"); const mask=new Uint8Array(100); for(let y=2;y<8;y++)for(let x=2;x<8;x++)mask[y*10+x]=1; const r=window.AgendaSignatureVector.maskToSvg(mask,10,10); if(!r.svg.includes("<path") || r.svg.includes("<image"))throw Error("SVG vector check failed"); console.log("SVG vector smoke test passed")'
-          node tests/release-5.16.26-test.js
+          node tests/release-5.16.27-test.js
           test -f clearcut/dist/engine.html
           test -f clearcut/dist/assets/resources.json
 
