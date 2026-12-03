@@ -206,17 +206,40 @@
       action: { label: 'Abrir Word→PDF', type: 'editor' }
     },
     {
-      id: 'fondo', icon: '📷', title: 'Modificar Fotos', sub: 'Fondo blanco para fotos de DNI o documentos', where: 'editor', tool: 'whiteBackground',
-      keywords: 'modificar fotos foto fotografia fondo blanco limpiar dni documento sensibilidad clearcut ia recortar quitar fondo transparente',
-      intro: 'Dejemos esa foto impecable.',
+      id: 'fondo', icon: '📷', title: 'Modificar Fotos', sub: 'Fondo blanco automático o quitar el fondo con IA', where: 'editor', tool: 'whiteBackground',
+      parts: ['fondo-blanco', 'fondo-ia'],
+      keywords: 'modificar fotos foto fotografia fondo blanco limpiar dni documento sensibilidad clearcut ia inteligencia artificial recortar quitar fondo transparente insertar pdf',
+      intro: '¿Qué quieres hacer con la foto? Elige una opción y te lo enseño.',
+      steps: [],
+      tip: 'Si el fondo blanco automático se come parte de la foto, prueba con la IA: recorta a la persona o el objeto aunque el fondo sea complicado.'
+    },
+    {
+      id: 'fondo-blanco', parent: 'fondo', icon: '🖼️', title: 'Fondo blanco automático', sub: 'Rápido, para fotos con fondo liso', where: 'editor', tool: 'whiteBackground',
+      keywords: 'fondo blanco automatico tradicional sensibilidad foto dni documento limpiar',
+      intro: 'El fondo blanco automático es lo más rápido para fotos de DNI o documentos con fondo liso.',
       steps: [
-        { t: 'En el editor, pulsa la pestaña **Fondo blanco**.', sel: '.tool-tab[data-tool="whiteBackground"]', ui: [['dark', '⬜ Fondo blanco']] },
-        { t: 'Selecciona una fotografía. Se procesa en tu equipo, no se sube a ningún sitio.', sel: '#whiteBgDropzone', ui: [['dark', '🖼 Selecciona una fotografía']] },
-        { t: 'Mueve la **Sensibilidad** hasta que el fondo quede blanco sin borrar el contenido.', sel: '#whiteBgSensitivity', ui: [['dark', 'Sensibilidad ━━●━━']] },
-        { t: 'Pulsa **Descargar fotografía**.', sel: '#btnDownloadWhiteBg', ui: [['pri', 'Descargar fotografía']] },
-        { t: '¿Quieres recortar solo a la persona o el objeto? Pulsa **Quitar fondo con IA · ClearCut** para procesarlo en el propio editor. Elige fondo transparente o blanco y descarga o inserta el resultado. Todo se procesa en tu navegador.', sel: '#btnOpenAICutout', ui: [['pri', 'Quitar fondo con IA · ClearCut']] }
+        { t: 'En el editor, pulsa la pestaña **Fondo blanco**.', sel: '.tool-tab[data-tool="whiteBackground"]', ui: [['dark', '🖼 Fondo blanco']] },
+        { t: 'Pulsa en **Selecciona una fotografía** y elige la foto (JPG, PNG o WEBP). Se procesa en tu equipo, no se sube a ningún sitio.', sel: '#whiteBgDropzone', ui: [['dark', '🖼 Selecciona una fotografía']] },
+        { t: 'Verás el **Original** y el **Fondo blanco** lado a lado. Mueve la **Sensibilidad** hasta que el fondo quede blanco sin borrar el contenido.', sel: '#whiteBgSensitivity', ui: [['dark', 'Sensibilidad ━━●━━']] },
+        { t: 'Pulsa **Descargar fotografía** para guardarla, o **Insertar en el PDF** para ponerla en la página que tienes abierta en el editor.', sel: '#btnDownloadWhiteBg, #btnApplyWhiteBg', ui: [['pri', 'Descargar fotografía'], ['pri', 'Insertar en el PDF']] },
+        { t: 'Para otra foto, pulsa **Elegir otra foto**.', sel: '#btnResetWhiteBg', ui: [['dark', 'Elegir otra foto']] }
       ],
-      tip: 'Las fotos con buena luz y el documento centrado salen mucho mejor. Para fotos con fondos complicados, prueba ClearCut.',
+      tip: 'Las fotos con buena luz y el documento centrado salen mucho mejor.',
+      action: { label: 'Abrir Fondo blanco', type: 'editor' }
+    },
+    {
+      id: 'fondo-ia', parent: 'fondo', icon: '✨', title: 'Quitar fondo con IA', sub: 'ClearCut recorta a la persona o el objeto', where: 'editor', tool: 'whiteBackground',
+      keywords: 'clearcut ia inteligencia artificial quitar fondo recortar persona objeto transparente blanco insertar pdf modelo',
+      intro: 'Con ClearCut, la IA recorta a la persona o el objeto aunque el fondo sea complicado. Todo ocurre en tu navegador: la foto no sale de tu equipo.',
+      steps: [
+        { t: 'En el editor, pulsa la pestaña **Fondo blanco**.', sel: '.tool-tab[data-tool="whiteBackground"]', ui: [['dark', '🖼 Fondo blanco']] },
+        { t: 'Pulsa **Quitar fondo con IA · ClearCut**. Si aún no has elegido foto, se abre la ventana para seleccionarla.', sel: '#btnOpenAICutout', ui: [['pri', 'Quitar fondo con IA · ClearCut']] },
+        { t: 'Espera a que termine: debajo verás el avance. **La primera vez tarda más** porque descarga el modelo de IA; las siguientes van más rápido.', sel: '#whiteBgAIProgress, #btnOpenAICutout', ui: [['dark', 'ClearCut · procesando la imagen · 60 %']] },
+        { t: 'En **Fondo del resultado IA** elige **Blanco** o **Transparente** (para ponerla encima de otro fondo).', sel: '#whiteBgOutput', ui: [['dark', 'Blanco ▾'], ['dark', 'Transparente']] },
+        { t: 'Pulsa **Descargar fotografía** (si es transparente, se guarda en PNG) o **Insertar en el PDF**: aparece en el centro de la página abierta y la puedes mover y cambiar de tamaño.', sel: '#btnDownloadWhiteBg, #btnApplyWhiteBg', ui: [['pri', 'Descargar fotografía'], ['pri', 'Insertar en el PDF']] },
+        { t: '¿No te convence el recorte? Pulsa **Usar fondo blanco tradicional** para volver al fondo blanco automático.', sel: '#btnWhiteBgTraditional', ui: [['dark', 'Usar fondo blanco tradicional']] }
+      ],
+      tip: 'Para insertar la foto en un PDF, ten el PDF cargado en el editor antes de pulsar "Insertar en el PDF".',
       action: { label: 'Abrir Fondo blanco', type: 'editor' }
     },
     {
@@ -331,7 +354,8 @@
     paginas: ['click', 'none', 'none', 'click'],
     imagenes: ['click', 'click', 'none', 'click'],
     word: ['click', 'click', 'click'],
-    fondo: ['click', 'click', 'input', 'click', 'none'],
+    'fondo-blanco': ['click', 'click', 'input', 'click', 'none'],
+    'fondo-ia': ['click', 'click', 'none', 'change', 'click', 'none'],
     copiar: ['none', 'click', 'click', 'click'],
     borradores: ['none', 'click', 'none'],
     candidatos: ['click', 'none', 'none', 'none'],
