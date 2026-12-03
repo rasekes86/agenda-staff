@@ -73,3 +73,7 @@ assert.ok(JSON.parse(read('manifest.json')).permissions.includes('alarms'));
 assert.ok(bg.includes("NOTAS_STAFF_HOUR = 18")&&bg.includes("NOTAS_STAFF_MINUTE = 30")&&bg.includes('chrome.alarms.onAlarm.addListener'));
 assert.ok(bg.includes('maybeShowNotasStaffReminder')&&panel.includes("NOTAS_STAFF_REMINDER"));
 console.log('Notas Staff 18:30 reminder verified');
+
+assert.ok(prof.includes("{ id: 'agenda', icon: '📅', title: 'Agenda Staff'")&&prof.includes("{ id: 'erp', icon: '🏢', title: 'ERP'"));
+assert.ok(prof.includes("data-wkp=\"subject\"")&&prof.includes('const doneCount = () => progress.done.filter(id => W.LESSONS.some(l => l.id === id)).length;'));
+console.log('Worki materias Agenda Staff + ERP verified');
