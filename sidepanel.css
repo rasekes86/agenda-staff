@@ -4811,3 +4811,106 @@ body {
 .btn-eguz-toggle:hover{background:var(--bg3)}
 .btn-eguz-toggle[aria-pressed="true"]{color:var(--succ)}
 .btn-eguz-toggle[hidden]{display:none!important}
+
+/* Cabecera compacta: controles con una misma altura y eje visual. */
+.main-screen > .header {
+  --toolbar-button: 32px;
+  display: grid;
+  grid-template-columns: minmax(54px, 1.8fr) repeat(8, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 10px;
+}
+.main-screen > .header > .header-spacer { display: none; }
+.main-screen > .header > :is(button, a.btn-candidates),
+.main-screen > .header > .user-menu > .btn-user {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--toolbar-button);
+  min-width: 0;
+  height: var(--toolbar-button);
+  min-height: var(--toolbar-button);
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 6px;
+  line-height: 1;
+}
+.main-screen > .header > .btn-add {
+  max-width: none;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.main-screen > .header > :is(button, a.btn-candidates) > svg,
+.main-screen > .header .vacation-icon > svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.main-screen > .header .vacation-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.main-screen > .header > .btn-worki .btn-worki-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.main-screen > .header > .btn-worki .btn-worki-icon .wk-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.main-screen > .header > .user-menu {
+  width: 100%;
+  max-width: var(--toolbar-button);
+  min-width: 0;
+  margin: 0;
+}
+.main-screen > .header .user-avatar {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.main-screen > .header > :is(button, a.btn-candidates):focus-visible,
+.main-screen > .header .btn-user:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: -2px;
+}
+@media (min-width: 420px) {
+  .main-screen > .header {
+    grid-template-columns: 76px repeat(8, var(--toolbar-button));
+    justify-content: space-between;
+    gap: 4px;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 340px) {
+  .main-screen > .header {
+    --toolbar-button: 28px;
+    grid-template-columns: minmax(48px, 1.7fr) repeat(8, minmax(0, 1fr));
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  .main-screen > .header > .btn-add { font-size: 10px; gap: 2px; }
+  .main-screen > .header > .btn-add > svg { width: 12px; height: 12px; }
+  .main-screen > .header .user-avatar { width: 22px; height: 22px; }
+  .main-screen > .header > .btn-worki .btn-worki-icon { width: 22px; height: 22px; }
+}
+@media (max-width: 280px) {
+  .main-screen > .header {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    row-gap: 4px;
+  }
+  .main-screen > .header > .btn-add { grid-column: span 2; }
+}
