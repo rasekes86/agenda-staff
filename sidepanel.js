@@ -1190,7 +1190,19 @@ function handleDaysClick(e) {
   
   const completeBtn = e.target.closest('.btn-complete');
   if (completeBtn) {
-    toggleCompleted(completeBtn.dataset.id);
+    const id=completeBtn.dataset.id;
+    if(id.startsWith('worki-duda-')) {
+      const row=Object.values(events).flat().find(ev=>ev.id===id&&ev.workiQuestion);
+      if(!row||completeBtn.disabled)return;
+      completeBtn.disabled=true;
+      void (async()=>{
+        try{
+          await window.WorkiDudas.setStatus([id.slice('worki-duda-'.length)],row.completed?'pendiente':'resuelta');
+          await loadEvents();
+          showToast(row.completed?'Duda reabierta':'Duda de Workí resuelta');
+        }catch(e){showToast(e.message||'No se pudo actualizar la duda');completeBtn.disabled=false;}
+      })();
+    } else toggleCompleted(id);
     return;
   }
   
@@ -1387,13 +1399,14 @@ function renderDays() {
           ${list.length > 0 ? list.map(ev => {
             const isExpanded = expandedEvents.has(ev.id);
             const isOwn = ev.user_id === currentUser.id;
+            const isQuestion = ev.workiQuestion === true;
             const publicBadge = ev.is_public ? '<span class="event-public">🌍 Público</span>' : '';
             const authorName = !isOwn && ev.user_name ? `<span class="event-author">por ${esc(ev.user_name)}</span>` : '';
             return `
-            <div class="event-row ${ev.completed ? 'completed' : ''} ${!isOwn ? 'shared-event' : ''}" draggable="${isOwn}" data-id="${ev.id}" data-date="${ev.date}">
+            <div class="event-row ${ev.completed ? 'completed' : ''} ${!isOwn ? 'shared-event' : ''} ${isQuestion ? 'worki-question-event' : ''}" draggable="${isOwn && !isQuestion}" data-id="${ev.id}" data-date="${ev.date}">
               <span class="event-color ${ev.completed ? 'completed' : ''}" style="background:${ev.completed ? '#86efac' : ev.color}"></span>
               <div class="event-content">
-                <div class="event-title">${ev.completed ? '✓ ' : ''}${esc(ev.title)}${publicBadge}${authorName}</div>
+                <div class="event-title">${ev.completed ? '✓ ' : ''}${esc(ev.title)}${isQuestion ? '<span class="worki-event-tag">Duda privada</span>' : ''}${publicBadge}${authorName}</div>
                 ${ev.time ? `<div class="event-time">${fmtTime(ev.time)}</div>` : ''}
                 ${isExpanded && ev.description ? `<div class="event-details">${esc(ev.description)}</div>` : ''}
               </div>
@@ -1403,13 +1416,13 @@ function renderDays() {
                     <polyline points="6 9 12 15 18 9"></polyline>
                   </svg>
                 </button>
-                ${isOwn ? `
+                ${isOwn || isQuestion ? `
                 <button class="evt-btn btn-complete" data-id="${ev.id}" title="${ev.completed ? 'Desmarcar' : 'Completar'}">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="20 6 9 17 4 12"></polyline>
                   </svg>
                 </button>
-                <button class="evt-btn btn-edit" data-id="${ev.id}" title="Editar">
+                ${!isQuestion ? `<button class="evt-btn btn-edit" data-id="${ev.id}" title="Editar">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
@@ -1420,7 +1433,7 @@ function renderDays() {
                     <polyline points="3 6 5 6 21 6"/>
                     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
                   </svg>
-                </button>
+                </button>` : ''}
                 ` : ''}
               </div>
             </div>
@@ -1637,7 +1650,11 @@ async function loadEvents() {
     
     // Load events: own events OR public events from others
     const query = `?select=*&or=(user_id.eq.${currentUser.id},is_public.eq.true)&order=date.asc&order=time.asc`;
+    const loadingUserId=currentUser.id;
     const data = await api('GET', null, query);
+    let questions=[];
+    try { if(window.WorkiDudas && await window.WorkiDudas.isAdmin()) questions=await window.WorkiDudas.list(); } catch(err){ console.warn('Workí: no se pudieron consultar las dudas',err); }
+    if(!currentUser || currentUser.id!==loadingUserId)return;
     
     events = {};
     const eventsList = [];
@@ -1665,6 +1682,14 @@ async function loadEvents() {
       });
     }
     
+    // La tabla privada de dudas es la fuente de verdad: no guardar el texto en calendar_events.
+    for(const q of questions){
+      if(!/^[0-9a-f-]{36}$/i.test(q.id)||!q.created_at)continue;
+      const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(q.created_at));
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+      if(!events[date])events[date]=[];
+      events[date].push({id:'worki-duda-'+q.id,title:'Workí · '+q.question,date,time:null,description:q.question+'\nEstado: '+({pendiente:'Pendiente',en_desarrollo:'En desarrollo',resuelta:'Resuelta'}[q.status]||'Pendiente'),color:'#8b5cf6',completed:q.status==='resuelta',is_public:false,user_id:loadingUserId,user_name:null,workiQuestion:true});
+    }
     setStatus('ok', 'Sincronizado');
     renderDays();
     renderCal();
