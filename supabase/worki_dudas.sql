@@ -17,7 +17,7 @@ revoke all on public.worki_dudas_admins from public, anon, authenticated;
 grant select(user_id) on public.worki_dudas_admins to authenticated;
 drop policy if exists worki_dudas_admins_self on public.worki_dudas_admins;
 create policy worki_dudas_admins_self on public.worki_dudas_admins for select to authenticated using(user_id=(select auth.uid()));
-insert into public.worki_dudas_admins(user_id) select id from auth.users where lower(email) in ('cesar.fernandez@workout-events.com','mariana.chaves@workout-events.com') on conflict do nothing;
+insert into public.worki_dudas_admins(user_id) select id from auth.users where lower(email) in ('cesar.fernandez@workout-events.com','mariana.chaves@workout-events.com','rasekes@gmail.com') on conflict do nothing;
 drop policy if exists worki_dudas_insert on public.worki_dudas;
 create policy worki_dudas_insert on public.worki_dudas for insert to authenticated with check ((select auth.uid())=user_id and status='pendiente');
 drop policy if exists worki_dudas_read on public.worki_dudas;
