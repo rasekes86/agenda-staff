@@ -710,6 +710,7 @@ async function handleRegister(e) {
 // Logout
 async function handleLogout() {
   clearWorkiTasks();
+  clearNotasStaff();
   try {
     if (session?.access_token) {
       await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
@@ -1674,6 +1675,77 @@ async function refreshWorkiTasks(userId=currentUser?.id){
   }catch(e){if(valid()){clearWorkiTasks();console.warn('Workí: no se pudieron cargar las tareas privadas',e);}}
 }
 
+/* Notas Staff: notas compartidas del equipo (Guardia). Todos leen, escriben, tachan y borran. */
+let notasStaffSequence=0;
+let notasStaffTimer=null;
+let notasStaffBound=false;
+function clearNotasStaff(){
+  ++notasStaffSequence;
+  clearInterval(notasStaffTimer);notasStaffTimer=null;
+  const section=$('notasStaff');
+  if(section){section.hidden=true;$('notasStaffList').replaceChildren();$('notasStaffCount').textContent='0';}
+}
+function formatNotaDate(iso){
+  const d=new Date(iso),now=new Date();
+  const time=d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+  const yest=new Date(now);yest.setDate(now.getDate()-1);
+  if(d.toDateString()===now.toDateString())return 'hoy '+time;
+  if(d.toDateString()===yest.toDateString())return 'ayer '+time;
+  return d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})+' '+time;
+}
+function shortAuthor(a){const s=String(a||'');return s.includes('@')?s.split('@')[0]:s||'Alguien';}
+function bindNotasStaff(){
+  if(notasStaffBound)return;
+  const form=$('notasStaffForm'),input=$('notasStaffInput');
+  if(!form||!input)return;
+  notasStaffBound=true;
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const btn=form.querySelector('button');
+    if(btn.disabled||!input.value.trim())return;
+    btn.disabled=true;
+    try{await window.NotasStaff.add(input.value);input.value='';await refreshNotasStaff();}
+    catch(e){showToast(e.message||'No se pudo guardar la nota');}
+    finally{btn.disabled=false;input.focus();}
+  });
+}
+async function refreshNotasStaff(userId=currentUser?.id,purge=false){
+  const section=$('notasStaff'),list=$('notasStaffList');
+  if(!section||!list||!userId||!session||!window.NotasStaff){clearNotasStaff();return;}
+  bindNotasStaff();
+  const seq=++notasStaffSequence;
+  const valid=()=>seq===notasStaffSequence&&currentUser?.id===userId&&!!session;
+  try{
+    if(purge)await window.NotasStaff.purge();
+    const rows=await window.NotasStaff.list();
+    if(!valid())return;
+    $('notasStaffCount').textContent=String(rows.filter(n=>!n.hecho).length);
+    list.replaceChildren();
+    for(const n of rows){
+      const important=window.NotasStaff.isImportant(n.texto);
+      const row=document.createElement('div');row.className='worki-task-row notas-staff-row'+(n.hecho?' is-done':'')+(important?' is-important':'');
+      const check=document.createElement('button');check.type='button';check.className='notas-staff-check';
+      check.textContent=n.hecho?'✓':'';check.title=n.hecho?'Desmarcar':'Marcar como hecha';
+      check.setAttribute('aria-pressed',String(!!n.hecho));check.setAttribute('aria-label',(n.hecho?'Desmarcar: ':'Marcar como hecha: ')+n.texto);
+      const text=document.createElement('div');text.className='worki-task-text';
+      const body=document.createElement('span');body.className='notas-staff-text';body.textContent=n.texto;
+      const meta=document.createElement('small');
+      meta.textContent=shortAuthor(n.autor)+' · '+formatNotaDate(n.created_at)+(n.hecho&&n.hecho_por?' · hecha por '+shortAuthor(n.hecho_por):'')+(important?' · fija':'');
+      text.append(body,meta);
+      const del=document.createElement('button');del.type='button';del.className='notas-staff-del';del.textContent='×';del.title='Borrar nota';del.setAttribute('aria-label','Borrar nota: '+n.texto);
+      check.addEventListener('click',async()=>{check.disabled=true;try{await window.NotasStaff.setDone(n.id,!n.hecho);await refreshNotasStaff(userId);}catch(e){showToast(e.message);check.disabled=false;}});
+      del.addEventListener('click',async()=>{
+        if(del.dataset.confirm!=='1'){del.dataset.confirm='1';del.textContent='¿Borrar?';del.classList.add('is-confirm');setTimeout(()=>{if(del.isConnected){del.dataset.confirm='';del.textContent='×';del.classList.remove('is-confirm');}},3000);return;}
+        del.disabled=true;try{await window.NotasStaff.remove(n.id);showToast('Nota borrada');await refreshNotasStaff(userId);}catch(e){showToast(e.message);del.disabled=false;}
+      });
+      row.append(check,text,del);list.append(row);
+    }
+    if(!rows.length){const empty=document.createElement('p');empty.className='worki-task-empty';empty.textContent='No hay notas. Escribe la primera arriba.';list.append(empty);}
+    section.hidden=false;
+    if(!notasStaffTimer)notasStaffTimer=setInterval(()=>{if(!document.hidden&&document.activeElement!==$('notasStaffInput'))void refreshNotasStaff();},60000);
+  }catch(e){if(valid()){clearNotasStaff();console.warn('Notas Staff: no disponibles (¿falta ejecutar supabase/notas_staff.sql?)',e);}}
+}
+
 async function loadEvents() {
   if (!session || !currentUser) {
     console.log('No session, skipping load');
@@ -1688,6 +1760,7 @@ async function loadEvents() {
     const loadingUserId=currentUser.id;
     const data = await api('GET', null, query);
     void refreshWorkiTasks(loadingUserId);
+    void refreshNotasStaff(loadingUserId, true);
     if(!currentUser || currentUser.id!==loadingUserId)return;
     
     events = {};

@@ -192,3 +192,14 @@
 .wkp-question-card small{color:var(--txt2)}
 .wkp-question-card select,.wkp-question-filter{padding:7px;border:1px solid var(--bor);border-radius:6px;color:var(--txt);background:var(--bg)}
 .wkp-panel [data-wkp="questions"][hidden]{display:none!important}
+
+/* diploma compacto: más pequeño y se puede ocultar */
+.wkp-diploma-box{align-items:center}
+.wkp-diploma-wrap{position:relative;width:100%;max-width:220px}
+.wkp-diploma-x{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:1px solid var(--bor);background:var(--bg2);color:var(--txt);font-size:16px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.wkp-diploma-x:hover,.wkp-diploma-x:focus-visible{background:#E42320;color:#fff;border-color:#E42320;outline:none}
+.wkp-diploma-dl{width:100%;max-width:220px;font-size:12.5px;padding:7px 10px}
+.wkp-diploma-mini{width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--bor);background:var(--bg2)}
+.wkp-diploma-mini-t{flex:1;font:inherit;font-size:13px;font-weight:600;text-align:left;background:none;border:0;color:var(--txt);cursor:pointer;padding:0}
+.wkp-diploma-mini .wkp-btn{flex:none;width:auto;min-height:0;padding:5px 12px;font-size:12.5px}
+.wkp-diploma-mini-t{white-space:nowrap}

@@ -129,8 +129,10 @@
   function animate(cls) {
     avatar.classList.remove('wk-point', 'wk-dance', 'wkp-hop'); void avatar.offsetWidth; avatar.classList.add(cls);
   }
+  const CRACKS = '¡WOW, eres muy crack! 🎉';
+  const allBadges = (extra = []) => W.ACHIEVEMENTS.every(a => progress?.badges?.includes(a.id) || extra.some(u => u.id === a.id));
   const announce = unlocked => unlocked.length
-    ? `<span class="wkp-unlock">${unlocked.map(a => `${a.icon} Nuevo logro: <strong>${W.escapeHtml(a.title)}</strong>`).join('<br>')}</span>` : '';
+    ? `<span class="wkp-unlock">${unlocked.map(a => `${a.icon} Nuevo logro: <strong>${W.escapeHtml(a.title)}</strong>`).join('<br>')}${allBadges(unlocked) ? `<br><strong>${CRACKS}</strong> Has conseguido todos los logros.` : ''}</span>` : '';
 
   /* Workí se levanta el birrete al saludar. */
   function tipHat() {
@@ -344,6 +346,7 @@
 
   async function renderBadges(tab) {
     current = null;
+    diplomaOpen = false;
     showView('badges');
     champ.tab = tab || champ.tab || 'stats';
     if (!championshipEnabled() && champ.tab === 'ranking') champ.tab = 'stats';
@@ -429,6 +432,29 @@
       `<p class="wkp-rank-note">${mine ? 'Datos del campeonato del equipo.' : 'Estadísticas personales de este navegador.'}</p>`;
   }
 
+  function renderDiplomaBox(box = panel.querySelector('.wkp-diploma-box')) {
+    if (!diplomaOpen) {
+      box.innerHTML = `<div class="wkp-diploma-mini">
+          <button type="button" class="wkp-diploma-mini-t" data-wkp="diploma-show">🎓 Tu diploma de Workí</button>
+          <button type="button" class="wkp-btn" data-wkp="diploma-show">Ver</button>
+          <button type="button" class="wkp-btn" data-wkp="download-diploma" aria-label="Descargar diploma">⬇</button>
+        </div>`;
+      return;
+    }
+    box.innerHTML = `<div class="wkp-diploma-wrap">
+        <div class="wkp-diploma">${diplomaSvg()}</div>
+        <button type="button" class="wkp-diploma-x" data-wkp="diploma-hide" aria-label="Ocultar diploma" title="Ocultar diploma">&times;</button>
+      </div>
+      <button type="button" class="wkp-btn wkp-btn-pri wkp-diploma-dl" data-wkp="download-diploma">⬇ Descargar diploma</button>`;
+  }
+
+  /* El diploma empieza escondido: solo aparece al pulsar "Ver". */
+  let diplomaOpen = false;
+  function setDiplomaHidden(hidden) {
+    diplomaOpen = !hidden;
+    renderDiplomaBox();
+  }
+
   function renderLogros() {
     const got = progress.badges;
     panel.querySelector('.wkp-badges').innerHTML = W.ACHIEVEMENTS.map(a => `
@@ -439,9 +465,10 @@
       </li>`).join('');
     const box = panel.querySelector('.wkp-diploma-box');
     if (got.includes('graduacion')) {
-      box.innerHTML = `<div class="wkp-diploma">${diplomaSvg()}</div>
-        <button type="button" class="wkp-btn wkp-btn-pri wkp-full" data-wkp="download-diploma">⬇ Descargar diploma</button>`;
-      say(W.rich('¡Enhorabuena! Te has graduado en Agenda Staff. ¡Aquí tienes tu diploma!'), 'feliz', 'wk-dance');
+      renderDiplomaBox(box);
+      say(allBadges()
+        ? W.rich(`**${CRACKS}** Has conseguido todos los logros. Pulsa en **Ver** para abrir tu diploma.`)
+        : W.rich('¡Enhorabuena! Te has graduado en Agenda Staff. Pulsa en **Ver** para abrir tu diploma.'), 'feliz', 'wk-dance');
     } else {
       const left = W.LESSONS.length - progress.done.filter(id => W.lesson(id)).length;
       box.innerHTML = `<p class="wkp-diploma-hint">🎓 Te ${left === 1 ? 'falta 1 lección' : `faltan ${left} lecciones`} para conseguir el diploma de Workí.</p>`;
@@ -553,7 +580,7 @@
     }
     else if (what === 'send-question') void sendQuestion();
     else if (what === 'badges') renderBadges(championshipEnabled() ? 'ranking' : 'stats');
-    else if (what === 'tab') { champ.tab = el.dataset.tab; renderTabs(); }
+    else if (what === 'tab') { champ.tab = el.dataset.tab; diplomaOpen = false; renderTabs(); }
     else if (what === 'avatar') { suggest(); tipHat(); }
     else if (what === 'open') openLesson(el.dataset.id);
     else if (what === 'start-suggested' && suggestion) openLesson(suggestion);
@@ -569,6 +596,8 @@
     else if (what === 'next') { if (step < current.steps.length - 1) { step++; renderStep(); } else finishLesson(); }
     else if (what === 'action') runAction(current?.action);
     else if (what === 'download-diploma') downloadDiploma();
+    else if (what === 'diploma-hide') setDiplomaHidden(true);
+    else if (what === 'diploma-show') setDiplomaHidden(false);
   }
 
   async function open() {
