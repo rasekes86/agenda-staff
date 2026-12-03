@@ -4914,3 +4914,13 @@ body {
   }
   .main-screen > .header > .btn-add { grid-column: span 2; }
 }
+
+/* Cabecera: prioridad a un botón Añadir legible y controles cuadrados. */
+.main-screen > .header {grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;padding-inline:8px;}
+.main-screen > .header > .btn-add {width:var(--toolbar-button);max-width:100%;padding:0!important;overflow:visible;flex:none;gap:0;}
+.main-screen > .header > .btn-add .btn-add-label{display:none;}
+.main-screen > .header > .btn-add > svg {width:18px;height:18px;}
+@media (min-width:420px){.main-screen > .header{grid-template-columns:76px repeat(8,var(--toolbar-button));justify-content:space-between;}.main-screen > .header > .btn-add{width:76px;gap:4px;padding:0 6px!important;}.main-screen > .header > .btn-add .btn-add-label{display:inline;white-space:nowrap;}.main-screen > .header > .btn-add > svg{width:14px;height:14px;}}
+@media (max-width:280px){.main-screen > .header{grid-template-columns:repeat(5,minmax(0,1fr));row-gap:4px;}.main-screen > .header > .btn-add{grid-column:auto;}}
+.worki-event-tag{display:inline-block;margin-left:6px;padding:2px 5px;border-radius:4px;background:rgba(139,92,246,.13);color:var(--txt);font-size:10px;font-weight:600;}
+.worki-question-event .event-title{overflow-wrap:anywhere;white-space:normal;}

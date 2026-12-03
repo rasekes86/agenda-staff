@@ -301,6 +301,7 @@
     try {
       await window.WorkiDudas.submit(question, questionRequestId);
       lastQuestion = '';
+      if(typeof loadEvents==='function')void loadEvents();
       say('Tu duda se ha enviado al equipo de tutoriales. ¡Gracias por ayudarnos a mejorar!', 'feliz', 'wkp-hop');
       clearResults();
     } catch (e) {
@@ -339,7 +340,7 @@
         status.value=allSame?group[0].status:'';
         status.addEventListener('change',async()=>{
           status.disabled=true;
-          try { await window.WorkiDudas.setStatus(group.map(r=>r.id),status.value); await renderQuestions(); }
+          try { await window.WorkiDudas.setStatus(group.map(r=>r.id),status.value); if(typeof loadEvents==='function')void loadEvents(); await renderQuestions(); }
           catch(e){ status.disabled=false; status.value=allSame?group[0].status:''; say(W.escapeHtml(e.message||'No se pudo actualizar.'),'piensa','wk-point'); }
         });
         card.append(title,meta,status); list.append(card);
