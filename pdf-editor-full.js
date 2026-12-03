@@ -60,6 +60,8 @@ let currentTool = 'editor';
 let whiteBgSourceImage = null;
 let whiteBgFileName = 'foto-fondo-blanco.jpg';
 let whiteBgProcessTimer = null;
+let whiteBgSourceFile = null, whiteBgCutout = null, whiteBgRevision = 0, whiteBgLoading = false;
+let whiteBgEngine = null, whiteBgReady = null, whiteBgBusy = false;
 
 // State for multiple signatures
 let addedSignaturesCount = 0;
@@ -8260,16 +8262,15 @@ function setupWhiteBackgroundTool() {
   sensitivity?.addEventListener('input', () => {
     if ($('whiteBgSensitivityValue')) $('whiteBgSensitivityValue').textContent = sensitivity.value;
     clearTimeout(whiteBgProcessTimer);
-    if (whiteBgSourceImage) whiteBgProcessTimer = setTimeout(processWhiteBackgroundPhoto, 140);
+    if (whiteBgSourceImage && !whiteBgCutout && !whiteBgBusy) whiteBgProcessTimer = setTimeout(processWhiteBackgroundPhoto, 140);
   });
-  $('btnOpenAICutout')?.addEventListener('click', () => {
-    try {
-      chrome.tabs.create({ url: chrome.runtime.getURL('clearcut/dist/index.html') });
-    } catch (error) {
-      console.error('No se pudo abrir ClearCut:', error);
-      showStatus('No se pudo abrir el recortador con IA', 'error');
-    }
+  $('btnOpenAICutout')?.addEventListener('click', runWhiteBgCutout);
+  $('whiteBgOutput')?.addEventListener('change', () => { if (whiteBgCutout) drawWhiteBgCutout(); });
+  $('btnWhiteBgTraditional')?.addEventListener('click', () => {
+    whiteBgRevision++; if(whiteBgCutout?.close)whiteBgCutout.close(); whiteBgCutout=null; whiteBgBusy=false; destroyWhiteBgEngine();
+    refreshWhiteBgControls(); setWhiteBgProgress(''); if (whiteBgSourceImage) processWhiteBackgroundPhoto();
   });
+  $('btnApplyWhiteBg')?.addEventListener('click', insertWhiteBgIntoPdf);
   $('btnDownloadWhiteBg')?.addEventListener('click', downloadWhiteBackgroundPhoto);
   $('btnResetWhiteBg')?.addEventListener('click', resetWhiteBackgroundTool);
 }
@@ -8279,13 +8280,21 @@ function loadWhiteBackgroundPhoto(file) {
     showStatus('Formato no compatible. Utiliza JPG, PNG o WEBP', 'error');
     return;
   }
+  resetWhiteBackgroundTool();
+  const revision = ++whiteBgRevision;
+  whiteBgLoading = true; refreshWhiteBgControls();
   const reader = new FileReader();
-  reader.onerror = () => showStatus('No se ha podido leer la fotografía', 'error');
+  reader.onerror = () => { if(revision !== whiteBgRevision)return; whiteBgLoading=false; refreshWhiteBgControls(); showStatus('No se ha podido leer la fotografía', 'error'); };
   reader.onload = event => {
+    if(revision !== whiteBgRevision)return;
     const image = new Image();
-    image.onerror = () => showStatus('No se ha podido abrir la fotografía', 'error');
+    image.onerror = () => { if(revision !== whiteBgRevision)return; whiteBgLoading=false; refreshWhiteBgControls(); showStatus('No se ha podido abrir la fotografía', 'error'); };
     image.onload = () => {
+      if(revision !== whiteBgRevision)return;
+      whiteBgLoading=false;
       whiteBgSourceImage = image;
+      whiteBgSourceFile = file;
+      refreshWhiteBgControls();
       whiteBgFileName = `${file.name.replace(/\.[^.]+$/, '')}-fondo-blanco.jpg`;
       if ($('whiteBgOriginal')) $('whiteBgOriginal').src = event.target.result;
       if ($('whiteBgDropzone')) $('whiteBgDropzone').style.display = 'none';
@@ -8302,6 +8311,9 @@ function loadWhiteBackgroundPhoto(file) {
 function processWhiteBackgroundPhoto() {
   const image = whiteBgSourceImage;
   const canvas = $('whiteBgCanvas');
+  if(whiteBgBusy || whiteBgCutout) return;
+  if ($('whiteBgResultLabel')) $('whiteBgResultLabel').textContent='Fondo blanco';
+  canvas?.classList.remove('clearcut-transparent');
   if (!image || !canvas) return;
   try {
     const maxDimension = 3000;
@@ -8320,6 +8332,108 @@ function processWhiteBackgroundPhoto() {
     console.error('White background processing error:', error);
     showStatus('No se ha podido procesar esta fotografía', 'error');
   }
+}
+
+
+/* ClearCut integrado: se conserva el motor sandbox y la fotografía permanece en el navegador. */
+function setWhiteBgProgress(message) {
+  const el=$('whiteBgAIProgress'); if(el){el.textContent=message;el.hidden=!message;}
+}
+function refreshWhiteBgControls(){
+  const source=!!whiteBgSourceFile;
+  if($('btnOpenAICutout')) $('btnOpenAICutout').disabled=whiteBgBusy||whiteBgLoading;
+  if($('whiteBgOutput')) $('whiteBgOutput').disabled=!whiteBgCutout||whiteBgBusy;
+  if($('whiteBgSensitivity')) $('whiteBgSensitivity').disabled=whiteBgBusy||!!whiteBgCutout;
+  if($('btnWhiteBgTraditional')) $('btnWhiteBgTraditional').disabled=!source;
+  if($('btnDownloadWhiteBg')) $('btnDownloadWhiteBg').disabled=!source||whiteBgBusy;
+  if($('btnApplyWhiteBg')) $('btnApplyWhiteBg').disabled=!source||whiteBgBusy;
+}
+function destroyWhiteBgEngine(){
+  if(whiteBgEngine){whiteBgEngine.remove();whiteBgEngine=null;}
+  whiteBgReady=null;
+}
+function initWhiteBgEngine(){
+  if(whiteBgReady)return whiteBgReady;
+  whiteBgReady=new Promise((resolve,reject)=>{
+    const frame=document.createElement('iframe');
+    whiteBgEngine=frame;
+    frame.title='Motor local ClearCut';frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');
+    frame.style.cssText='position:fixed;left:-10000px;top:-10000px;width:1px;height:1px;border:0';
+    const finish=(error)=>{clearTimeout(timer);window.removeEventListener('message',onMessage);error?reject(error):resolve(frame);};
+    const onMessage=e=>{if(e.source===frame.contentWindow&&e.data?.type==='clearcut:ready')finish();};
+    const timer=setTimeout(()=>finish(new Error('El motor de IA no está disponible o no ha arrancado.')),120000);
+    window.addEventListener('message',onMessage);
+    frame.addEventListener('error',()=>finish(new Error('No se pudo cargar el motor ClearCut.')),{once:true});
+    frame.src=chrome.runtime.getURL('clearcut/dist/engine.html');
+    document.body.append(frame);
+  });
+  return whiteBgReady;
+}
+async function requestWhiteBgCutout(file,revision){
+  const frame=await initWhiteBgEngine();
+  if(revision!==whiteBgRevision||frame!==whiteBgEngine)throw new Error('Operación cancelada');
+  const id=crypto.randomUUID();
+  return new Promise((resolve,reject)=>{
+    const finish=(error,blob)=>{clearTimeout(timer);window.removeEventListener('message',onMessage);error?reject(error):resolve(blob);};
+    const onMessage=e=>{
+      if(e.source!==frame.contentWindow||e.data?.id!==id)return;
+      const m=e.data;
+      if(revision!==whiteBgRevision)return finish(new Error('Operación cancelada'));
+      if(m.type==='clearcut:progress'){
+        const percent=m.total>0?Math.min(100,Math.round(m.current/m.total*100)):null;
+        setWhiteBgProgress('ClearCut · preparando o procesando la imagen'+(percent===null?'…':' · '+percent+' %'));
+      }else if(m.type==='clearcut:result'&&m.blob instanceof Blob)finish(null,m.blob);
+      else if(m.type==='clearcut:error')finish(new Error(m.error||'No se pudo recortar la imagen.'));
+    };
+    const timer=setTimeout(()=>finish(new Error('El recorte ha tardado demasiado.')),15*60*1000);
+    window.addEventListener('message',onMessage);
+    try{frame.contentWindow.postMessage({type:'clearcut:remove',id,file,config:{model:'isnet_quint8',device:'cpu',output:{format:'image/png',quality:1}}},'*');}catch(e){finish(e);}
+  });
+}
+async function runWhiteBgCutout(){
+  if(whiteBgBusy||whiteBgLoading)return;
+  if(!whiteBgSourceFile){$('whiteBgFileInput')?.click();return;}
+  const revision=++whiteBgRevision;
+  const file=whiteBgSourceFile;
+  clearTimeout(whiteBgProcessTimer);
+  whiteBgBusy=true;refreshWhiteBgControls();
+  setWhiteBgProgress('Iniciando ClearCut… La primera vez puede necesitar descargar el modelo.');
+  try{
+    const blob=await requestWhiteBgCutout(file,revision);
+    const bitmap=await createImageBitmap(blob);
+    if(revision!==whiteBgRevision){bitmap.close();return;}
+    if(whiteBgCutout?.close)whiteBgCutout.close();
+    whiteBgCutout=bitmap;
+    drawWhiteBgCutout();
+    setWhiteBgProgress('Recorte completado. Puedes descargar o insertar la imagen.');
+    showStatus('Fondo eliminado con ClearCut','success');
+  }catch(e){
+    if(revision!==whiteBgRevision)return;
+    destroyWhiteBgEngine();
+    setWhiteBgProgress('No se pudo completar ClearCut. Puedes usar el fondo blanco tradicional o reintentar.');
+    showStatus('ClearCut: '+e.message,'error');
+  }finally{if(revision===whiteBgRevision){whiteBgBusy=false;refreshWhiteBgControls();}}
+}
+function drawWhiteBgCutout(){
+  const canvas=$('whiteBgCanvas');if(!canvas||!whiteBgCutout)return;
+  const transparent=$('whiteBgOutput')?.value==='transparent';
+  canvas.width=whiteBgCutout.width;canvas.height=whiteBgCutout.height;
+  const ctx=canvas.getContext('2d');
+  if(!transparent){ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);}
+  ctx.drawImage(whiteBgCutout,0,0);
+  canvas.classList.toggle('clearcut-transparent',transparent);
+  if($('whiteBgResultLabel'))$('whiteBgResultLabel').textContent=transparent?'Fondo transparente · IA':'Fondo blanco · IA';
+}
+function insertWhiteBgIntoPdf(){
+  const doc=getActiveDoc(),canvas=$('whiteBgCanvas');
+  if(whiteBgBusy||!whiteBgSourceImage||!canvas)return;
+  if(!doc||!doc.pdfJsDoc){showStatus('Carga un PDF en el editor para insertar la fotografía.','error');return;}
+  const scale=Math.min(1,150/Math.max(canvas.width,canvas.height));
+  const width=Math.max(1,Math.round(canvas.width*scale)),height=Math.max(1,Math.round(canvas.height*scale));
+  pushElement(doc,doc.currentPage,{type:'image',src:canvas.toDataURL('image/png'),x:Math.max(0,(doc.pageWidth-width)/2),y:Math.max(0,(doc.pageHeight-height)/2),width,height});
+  updateTabModified(doc.id,true);
+  document.querySelector('.tool-tab[data-tool="editor"]')?.click();
+  showStatus('Fotografía insertada en el PDF','success');
 }
 
 function replaceEdgeBackgroundWithWhite(imageData, width, height, threshold) {
@@ -8443,15 +8557,20 @@ function downloadWhiteBackgroundPhoto() {
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = whiteBgFileName;
+    link.download = whiteBgCutout && $('whiteBgOutput')?.value==='transparent' ? whiteBgFileName.replace(/\.jpg$/i,'.png') : whiteBgFileName;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, 'image/jpeg', 0.95);
+  }, whiteBgCutout && $('whiteBgOutput')?.value==='transparent' ? 'image/png' : 'image/jpeg', 0.95);
 }
 
 function resetWhiteBackgroundTool() {
   clearTimeout(whiteBgProcessTimer);
+  whiteBgRevision++; whiteBgBusy=false; whiteBgLoading=false;
+  destroyWhiteBgEngine();
+  whiteBgSourceFile=null; if(whiteBgCutout?.close)whiteBgCutout.close(); whiteBgCutout=null;
   whiteBgSourceImage = null;
+  refreshWhiteBgControls();
+  setWhiteBgProgress('');
   const canvas = $('whiteBgCanvas');
   if (canvas) {
     canvas.width = 1;
