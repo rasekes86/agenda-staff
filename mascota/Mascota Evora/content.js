@@ -1,0 +1,367 @@
+(() => {
+  if (window.top !== window || window.__gatitoMascota) return;
+  window.__gatitoMascota = true;
+
+  const DEFAULTS = { enabled: true, size: 1, sleepAfter: 60, disabledSites: [] };
+  const BASE = 0.55;          // sprites are stored at 2x; this keeps them sharp
+  const host = location.hostname;
+  const url = (p) => chrome.runtime.getURL(p);
+
+  let settings = { ...DEFAULTS };
+  let data, root, img, bubble, wrap;
+  let running = false;
+
+  // ---------- state ----------
+  const fox = {
+    x: 200, y: 0, vy: 0, dir: 1,
+    state: 'idle', anim: 'idle', frame: 0, frameT: 0, fps: 6,
+    timer: 0, targetX: 0, loopsLeft: 0, queue: [],
+    dragging: false, lastActive: performance.now(), sleeping: false,
+  };
+
+  const FPS = { idle: 4, walk: 8, wave: 4, jump: 1, peek: 3, sit: 1.5, liedown: 1.4, snooze: 1, curl: 1 };
+
+  // ---------- setup ----------
+  async function init() {
+    data = await fetch(url('frames.json')).then((r) => r.json());
+    preload();
+    const stored = await chrome.storage.sync.get(DEFAULTS);
+    settings = { ...DEFAULTS, ...stored };
+    chrome.storage.onChanged.addListener((ch) => {
+      for (const k in ch) settings[k] = ch[k].newValue;
+      apply();
+    });
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (!running) return;
+      if (msg.cmd === 'wave') wake(() => setState('wave'));
+      if (msg.cmd === 'sleep') goToSleep();
+      if (msg.cmd === 'peek') wake(() => setState('peek'));
+      if (msg.cmd === 'jump') wake(() => hop());
+    });
+    ['mousemove', 'keydown', 'scroll', 'pointerdown'].forEach((ev) =>
+      window.addEventListener(ev, onUserActivity, { passive: true, capture: true })
+    );
+    document.addEventListener('fullscreenchange', () => {
+      if (wrap) wrap.style.display = document.fullscreenElement ? 'none' : '';
+    });
+    apply();
+  }
+
+  function preload() {
+    Object.keys(data.sizes).forEach((n) => { const i = new Image(); i.src = url(`sprites/${n}.webp`); });
+  }
+
+  function apply() {
+    const on = settings.enabled && !settings.disabledSites.includes(host);
+    if (on && !running) mount();
+    if (!on && running) unmount();
+  }
+
+  function mount() {
+    wrap = document.createElement('div');
+    wrap.style.cssText = 'all:initial;position:fixed;left:0;bottom:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
+    root = wrap.attachShadow({ mode: 'closed' });
+    root.innerHTML = `
+      <style>
+        .fox{position:fixed;bottom:0;left:0;pointer-events:auto;cursor:grab;user-select:none;
+             -webkit-user-drag:none;image-rendering:auto;filter:drop-shadow(0 3px 3px rgba(0,0,0,.18));
+             transform-origin:50% 100%;will-change:transform;}
+        .fox.drag{cursor:grabbing}
+        .bubble{position:fixed;bottom:0;left:0;font:600 13px/1.2 system-ui,-apple-system,sans-serif;
+             color:#5a1d10;background:#fff;border:2px solid #5a1d10;border-radius:12px;padding:4px 9px;
+             white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+        .bubble.show{opacity:1}
+      </style>
+      <div class="bubble"></div>
+      <img class="fox" draggable="false" alt="">`;
+    img = root.querySelector('.fox');
+    bubble = root.querySelector('.bubble');
+    document.documentElement.appendChild(wrap);
+    attachPointer();
+    fox.x = Math.min(innerWidth - 120, 120 + Math.random() * 300);
+    fox.lastActive = performance.now();
+    setState('idle');
+    running = true;
+    last = performance.now();
+    requestAnimationFrame(tick);
+  }
+
+  function unmount() {
+    running = false;
+    wrap && wrap.remove();
+    wrap = null;
+  }
+
+  // ---------- animation helpers ----------
+  function play(anim, opts = {}) {
+    fox.anim = anim;
+    fox.frame = opts.reverse ? data.anims[anim].length - 1 : 0;
+    fox.frameT = 0;
+    fox.fps = opts.fps || FPS[anim];
+    fox.reverse = !!opts.reverse;
+    fox.once = !!opts.once;
+    fox.onEnd = opts.onEnd || null;
+  }
+
+  function frameName() {
+    const list = data.anims[fox.anim];
+    return list[Math.max(0, Math.min(list.length - 1, fox.frame))];
+  }
+
+  function say(text, ms = 2200) {
+    bubble.textContent = text;
+    bubble.classList.add('show');
+    clearTimeout(say.t);
+    say.t = setTimeout(() => bubble.classList.remove('show'), ms);
+  }
+
+  // ---------- state machine ----------
+  function setState(s) {
+    fox.state = s;
+    fox.sleeping = false;
+    switch (s) {
+      case 'idle':
+        fox.timer = 2 + Math.random() * 4;
+        play('idle');
+        break;
+      case 'walk': {
+        const w = innerWidth, m = 60;
+        let t;
+        do { t = m + Math.random() * (w - 2 * m); } while (Math.abs(t - fox.x) < 120 && w > 400);
+        fox.targetX = t;
+        fox.dir = t > fox.x ? 1 : -1;
+        play('walk');
+        break;
+      }
+      case 'wave':
+        play('wave', { once: false });
+        fox.timer = 2.2;
+        say(pick(['¡Miau! 👋', '¡Hola!', '¡Esta canción es un temazo! 🎧', '¿Un descanso?', 'Prrr…']));
+        break;
+      case 'peek':
+        fox.peekY = -1; // starts hidden, rises
+        play('peek');
+        fox.timer = 4.5;
+        break;
+      case 'sleep':
+        fox.sleeping = true;
+        play('sit', { fps: 1.2, once: true, onEnd: () =>
+          play('liedown', { once: true, onEnd: () => {
+            play('snooze');
+            fox.timer = 25 + Math.random() * 20; // after a while, curl up
+            say('zzz…', 2500);
+          } })
+        });
+        fox.timer = 999;
+        break;
+      case 'curl':
+        fox.sleeping = true;
+        play('curl', { fps: 2 });
+        fox.timer = 9999;
+        break;
+    }
+  }
+
+  function goToSleep() {
+    if (fox.sleeping || fox.dragging) return;
+    fox.y = 0;
+    setState('sleep');
+  }
+
+  function wake(then) {
+    if (!fox.sleeping) { then ? then() : setState('idle'); return; }
+    fox.sleeping = false;
+    fox.state = 'waking';
+    say('¿Eh? 😳', 1500);
+    play('liedown', { reverse: true, once: true, fps: 12, onEnd: () =>
+      play('sit', { reverse: true, once: true, fps: 2, onEnd: () => (then ? then() : setState('wave')) })
+    });
+  }
+
+  function hop() {
+    fox.state = 'hop';
+    fox.vy = 520 * scale();
+    play('jump');
+    say(pick(['¡Miau!', '¡Yuju!', '¡Hop!']), 1200);
+  }
+
+  function nextAfterIdle() {
+    const r = Math.random();
+    if (r < 0.62) setState('walk');
+    else if (r < 0.8) setState('wave');
+    else if (r < 0.9) setState('peek');
+    else setState('idle');
+  }
+
+  // ---------- loop ----------
+  let last = 0;
+  function tick(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt, now);
+    render();
+    requestAnimationFrame(tick);
+  }
+
+  function update(dt, now) {
+    // animation frames
+    fox.frameT += dt;
+    const spf = 1 / fox.fps;
+    while (fox.frameT >= spf) {
+      fox.frameT -= spf;
+      const len = data.anims[fox.anim].length;
+      const step = fox.reverse ? -1 : 1;
+      let f = fox.frame + step;
+      if (f >= len || f < 0) {
+        if (fox.once) {
+          f = fox.reverse ? 0 : len - 1;
+          const cb = fox.onEnd; fox.onEnd = null; fox.once = false;
+          fox.frame = f;
+          if (cb) cb();
+          break;
+        }
+        f = fox.reverse ? len - 1 : 0;
+      }
+      fox.frame = f;
+    }
+
+    if (fox.dragging) return;
+
+    // gravity (after hops / drops)
+    if (fox.y > 0 || fox.vy !== 0) {
+      fox.vy -= 1500 * scale() * dt;
+      fox.y += fox.vy * dt;
+      if (fox.y <= 0) {
+        fox.y = 0; fox.vy = 0;
+        if (fox.state === 'hop' || fox.state === 'fall') setState('wave');
+      }
+    }
+
+    // auto-nap when the user is away
+    const idleFor = (now - fox.lastActive) / 1000;
+    if (!fox.sleeping && fox.state !== 'waking' && fox.y === 0 && idleFor > settings.sleepAfter) goToSleep();
+
+    fox.timer -= dt;
+    switch (fox.state) {
+      case 'idle':
+        if (fox.timer <= 0) nextAfterIdle();
+        break;
+      case 'walk': {
+        const speed = 75 * scale();
+        fox.x += fox.dir * speed * dt;
+        if ((fox.dir > 0 && fox.x >= fox.targetX) || (fox.dir < 0 && fox.x <= fox.targetX)) {
+          fox.x = fox.targetX;
+          setState(Math.random() < 0.25 ? 'wave' : 'idle');
+        }
+        break;
+      }
+      case 'wave':
+        if (fox.timer <= 0) setState('idle');
+        break;
+      case 'peek':
+        // rise for 0.6s, stay, then sink and reappear walking
+        if (fox.timer > 3.9) fox.peekY = -1 + (4.5 - fox.timer) / 0.6;
+        else if (fox.timer > 0.6) fox.peekY = 0;
+        else fox.peekY = -1 + fox.timer / 0.6;
+        if (fox.timer <= 0) { fox.peekY = 0; setState('walk'); }
+        break;
+      case 'sleep':
+        if (fox.anim === 'snooze' && fox.timer <= 0) setState('curl');
+        break;
+    }
+    fox.x = Math.max(40, Math.min(innerWidth - 40, fox.x));
+  }
+
+  function scale() { return BASE * settings.size; }
+
+  function render() {
+    const name = frameName();
+    const src = url(`sprites/${name}.webp`);
+    if (img.dataset.src !== src) { img.src = src; img.dataset.src = src; }
+    const [w, h] = data.sizes[name];
+    const s = scale();
+    const W = w * s, H = h * s;
+    img.style.width = W + 'px';
+    img.style.height = H + 'px';
+    let y = fox.y;
+    if (fox.state === 'peek' && fox.peekY < 0) y = fox.peekY * H;
+    const flip = fox.dir < 0 && ['walk', 'wave', 'jump'].includes(fox.anim);
+    const ax = (flip ? w - data.anchors[name] : data.anchors[name]) * s;
+    const breathe = ['snooze', 'curl'].includes(fox.anim)
+      ? 1 + 0.025 * Math.sin(performance.now() / 650) : 1;
+    img.style.transform = `translate(${fox.x - ax}px, ${-y}px) scale(${flip ? -1 : 1}, ${breathe})`;
+    const bw = bubble.offsetWidth;
+    bubble.style.transform = `translate(${Math.max(4, Math.min(innerWidth - bw - 4, fox.x - bw / 2 + W * 0.25))}px, ${-(y + H + 6)}px)`;
+  }
+
+  // ---------- interaction ----------
+  function attachPointer() {
+    let down = null;
+    img.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      img.setPointerCapture(e.pointerId);
+      down = { x: e.clientX, y: e.clientY, fx: fox.x, fy: fox.y, moved: false, t: performance.now() };
+    });
+    img.addEventListener('pointermove', (e) => {
+      if (!down) return;
+      const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (!down.moved && Math.hypot(dx, dy) > 6) {
+        down.moved = true;
+        fox.dragging = true;
+        fox.sleeping = false;
+        fox.state = 'drag';
+        play('jump');
+        img.classList.add('drag');
+        say('¡Eh, bájame! 😆', 1500);
+      }
+      if (down.moved) {
+        fox.dir = dx >= 0 ? 1 : -1;
+        fox.x = down.fx + dx;
+        fox.y = Math.max(0, down.fy - dy);
+      }
+    });
+    img.addEventListener('pointerup', (e) => {
+      if (!down) return;
+      const wasDrag = down.moved;
+      down = null;
+      img.classList.remove('drag');
+      if (wasDrag) {
+        fox.dragging = false;
+        fox.vy = 0;
+        fox.state = 'fall';
+        if (fox.y === 0) setState('wave');
+      } else {
+        onClick();
+      }
+    });
+  }
+
+  let clickTimer = null;
+  function onClick() {
+    // two quick clicks = nap; one click = hop (or wake up)
+    if (clickTimer) {
+      clearTimeout(clickTimer); clickTimer = null;
+      if (!fox.sleeping) goToSleep();
+      return;
+    }
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      if (fox.sleeping) wake();
+      else if (fox.y === 0 && fox.state !== 'waking') hop();
+    }, 230);
+  }
+
+  function onUserActivity(e) {
+    fox.lastActive = performance.now();
+    // a real mouse move wakes him only if the cursor gets close
+    if (fox.state === 'curl' || fox.state === 'sleep') {
+      if (e.type === 'keydown' || e.type === 'scroll') return; // keep napping while user works
+      if (e.type === 'mousemove' && Math.abs(e.clientX - fox.x) < 60 && innerHeight - e.clientY < 90) wake();
+    }
+  }
+
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+  init().catch((err) => console.warn('[Gatito]', err));
+})();

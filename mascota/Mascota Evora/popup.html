@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --red:#e8607a; --dark:#4a2412; --cream:#fbeede; }
+  body { margin:0; width:260px; font:14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--dark); background:var(--cream); }
+  header { display:flex; align-items:center; gap:10px; padding:12px 14px 6px; }
+  header img { width:44px; height:44px; }
+  h1 { font-size:17px; margin:0; }
+  header p { margin:0; font-size:12px; opacity:.75; }
+  section { padding:8px 14px; border-top:1px solid #e3c4aa; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0; }
+  label { font-weight:600; }
+  input[type=range] { width:120px; accent-color:var(--red); }
+  .switch { position:relative; width:38px; height:22px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; }
+  .switch span { position:absolute; inset:0; background:#cfae95; border-radius:22px; transition:.2s; cursor:pointer; }
+  .switch span::before { content:""; position:absolute; width:16px; height:16px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; }
+  .switch input:checked + span { background:var(--red); }
+  .switch input:checked + span::before { transform:translateX(16px); }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:7px 6px; background:#fff; color:var(--dark); cursor:pointer; }
+  button:hover { background:#fff3ea; }
+  small { display:block; font-size:11px; opacity:.7; padding:0 14px 12px; }
+  select { font:inherit; border-radius:6px; border:1px solid #d9b79c; background:#fff; color:var(--dark); padding:2px 4px; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="icons/icon128.png" alt="">
+    <div><h1>Gatito</h1><p>Tu michi con cascos</p></div>
+  </header>
+
+  <section>
+    <div class="row"><label for="enabled">Mostrar al gatito</label>
+      <span class="switch"><input type="checkbox" id="enabled"><span></span></span></div>
+    <div class="row"><label for="site">En esta web</label>
+      <span class="switch"><input type="checkbox" id="site"><span></span></span></div>
+    <div class="row"><label for="size">Tamaño</label>
+      <input type="range" id="size" min="0.5" max="1.6" step="0.05"></div>
+    <div class="row"><label for="sleepAfter">Siesta si no haces nada</label>
+      <select id="sleepAfter">
+        <option value="30">30 s</option>
+        <option value="60">1 min</option>
+        <option value="180">3 min</option>
+        <option value="600">10 min</option>
+        <option value="999999">Nunca</option>
+      </select></div>
+  </section>
+
+  <section class="btns">
+    <button data-cmd="wave">👋 Saludar</button>
+    <button data-cmd="jump">⬆️ Saltar</button>
+    <button data-cmd="peek">👀 Asomarse</button>
+    <button data-cmd="sleep">😴 A dormir</button>
+  </section>
+
+  <small>Clic: salta · Doble clic: siesta · Arrástralo para moverlo</small>
+  <script src="popup.js"></script>
+</body>
+</html>
