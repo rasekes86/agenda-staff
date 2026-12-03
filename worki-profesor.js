@@ -189,21 +189,38 @@
     panel.querySelector('.wkp-video-btns').innerHTML = vids === undefined ? '' : vids.length
       ? vids.map((v, i) => `<button type="button" class="wkp-mode wkp-mode-video" data-wkp="video" data-index="${i}">
           <span class="wkp-mode-icon" aria-hidden="true">${v.kind === 'doc' ? '📄' : '🎬'}</span>
-          <span class="wkp-mode-text"><strong>${v.kind === 'doc' ? `Ver: ${W.escapeHtml(v.label)}` : `Ver el vídeo${v.label ? `: ${W.escapeHtml(v.label)}` : ''}`}</strong><small>${v.kind === 'doc' ? 'Resumen de un vistazo (se abre en Google Drive).' : 'Mira cómo se hace de principio a fin (se abre en Google Drive).'}</small></span></button>`).join('')
+          <span class="wkp-mode-text"><strong>${v.kind === 'doc' ? `Ver: ${W.escapeHtml(v.label)}` : `Ver el vídeo${v.label ? `: ${W.escapeHtml(v.label)}` : ''}`}</strong><small>${videoHint(v)}</small></span></button>`).join('')
       : `<button type="button" class="wkp-mode wkp-mode-video is-soon" disabled>
           <span class="wkp-mode-icon" aria-hidden="true">🎬</span>
           <span><strong>Ver el vídeo</strong><small>Próximamente: el vídeo de esta lección estará disponible muy pronto.</small></span></button>`;
     panel.querySelector('.wkp-choose .wkp-mode:not([hidden])')?.focus();
   }
 
-  /* Vídeo: un enlace se abre en otra pestaña; un archivo de la extensión se ve aquí mismo. */
+  const isRemote = src => /^https:\/\//i.test(src);
+  function videoHint(v) {
+    if (v.kind === 'doc') return isRemote(v.src) ? 'Resumen de un vistazo (se abre en Google Drive).' : 'Guía paso a paso en PDF (se abre en otra pestaña).';
+    return isRemote(v.src) ? 'Mira cómo se hace de principio a fin (se abre en Google Drive).' : 'Mira cómo se hace de principio a fin, aquí mismo.';
+  }
+  function openTab(url) {
+    try { chrome.tabs.create({ url }); } catch (e) { window.open(url, '_blank', 'noopener'); }
+  }
+
+  /* Vídeo: un enlace se abre en otra pestaña; un vídeo de la extensión se ve aquí mismo
+   * y un PDF de la extensión (carpeta tutoriales/) se abre en otra pestaña. */
   function playVideo(i) {
     const video = current?.videos?.[i];
     const src = video?.src;
     if (!src) return;
-    if (/^https:\/\//i.test(src)) {
-      try { chrome.tabs.create({ url: src }); } catch (e) { window.open(src, '_blank', 'noopener'); }
+    if (isRemote(src)) {
+      openTab(src);
       say(W.rich(`Te he abierto ${video.kind === 'doc' ? 'el documento' : 'el vídeo'} en otra pestaña (entra con tu cuenta de Workout). Después, prueba **Enséñame en pantalla** para practicarlo.`), 'explica', 'wk-point');
+      return;
+    }
+    if (/^[\w\-\/]+\.pdf$/i.test(src)) {
+      let url = src;
+      try { url = chrome.runtime.getURL(src); } catch (e) { /* fuera de la extensión */ }
+      openTab(url);
+      say(W.rich('Te he abierto la guía en PDF en otra pestaña. Síguela paso a paso y después prueba **Enséñame en pantalla** para practicarlo.'), 'explica', 'wk-point');
       return;
     }
     if (!/^[\w\-\/]+\.(mp4|webm)$/i.test(src)) return;

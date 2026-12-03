@@ -297,26 +297,36 @@
 
   /* ===== VÍDEOS TUTORIALES =====
    * Pega aquí el enlace de cada vídeo (YouTube, Google Drive, Vimeo…) o la ruta de un archivo
-   * de vídeo guardado dentro de la extensión, por ejemplo 'videos/crear-plantilla.mp4'.
-   * Una lección puede tener varios vídeos: cada uno sale como un botón con su título.
+   * guardado dentro de la extensión, por ejemplo 'tutoriales/videos/2-crear-plantilla.mp4'.
+   * Los vídeos (.mp4/.webm) de la extensión se ven dentro de Workí; los PDF (kind: 'doc') se abren en otra pestaña.
+   * Una lección puede tener varios vídeos y documentos: cada uno sale como un botón con su título.
    * Mientras no haya ninguno, el botón "Ver el vídeo" aparece como "Próximamente".
    * Para añadir vídeos a otra lección, añade su id aquí (p. ej. 'firmas': []).
    */
+  const T = 'tutoriales/';
+  const TUTORIAL = {
+    manual: { label: '1. ¿Cómo rellenar un documento a mano?', src: T + 'videos/1-documento-a-mano.mp4' },
+    crear: { label: '2. ¿Cómo hacer una plantilla?', src: T + 'videos/2-crear-plantilla.mp4' },
+    individual: { label: '3. ¿Cómo rellenar una plantilla individual?', src: T + 'videos/3-plantilla-individual.mp4' },
+    colectiva: { label: '4. ¿Cómo rellenar una plantilla colectiva?', src: T + 'videos/4-plantilla-colectiva.mp4' },
+    fondo: { label: '5. ¿Cómo poner fondo blanco a una imagen?', src: T + 'videos/5-fondo-blanco-ia.mp4' },
+    manualPdf: { label: 'Guía PDF 1: rellenar un documento a mano', src: T + 'pdf/1-documento-a-mano.pdf', kind: 'doc' },
+    crearPdf: { label: 'Guía PDF 2: crear una plantilla', src: T + 'pdf/2-crear-plantilla.pdf', kind: 'doc' },
+    individualPdf: { label: 'Guía PDF 3: plantilla individual', src: T + 'pdf/3-plantilla-individual.pdf', kind: 'doc' },
+    colectivaPdf: { label: 'Guía PDF 4: plantilla colectiva', src: T + 'pdf/4-plantilla-colectiva.pdf', kind: 'doc' },
+    fondoPdf: { label: 'Guía PDF 5: fondo blanco a una imagen', src: T + 'pdf/5-fondo-blanco-ia.pdf', kind: 'doc' },
+    completo: { label: 'Tutorial completo del editor PDF (los 5 tutoriales)', src: T + 'pdf/tutorial-completo-editor-pdf.pdf', kind: 'doc' },
+    infografia: { label: 'Infografía rápida', src: 'https://drive.google.com/file/d/1sYMyx4ZIbtkRUOJOkZJuYXgy6MCInBD5/view', kind: 'doc' }
+  };
   const VIDEOS = {
-    // Vídeos en Google Drive (carpeta Agenda Staff › Tutoriales, solo cuentas de Workout).
     'crear-plantilla': [
-      { label: '¿Cómo hacer una plantilla?', src: 'https://drive.google.com/file/d/1UR3HPezN2IzCpxbt57gvtHkywe21pHbV/view' },
-      { label: '¿Cómo rellenar un documento a mano?', src: 'https://drive.google.com/file/d/1AVQBeFxIqSiCz5q0xMk2jGNKiyEsryfB/view' },
-      { label: '¿Cómo rellenar una plantilla individual?', src: 'https://drive.google.com/file/d/1ZRDpwc8QCqxSicjkIWnGSCJolxBkitlO/view' },
-      { label: '¿Cómo rellenar una plantilla colectiva?', src: 'https://drive.google.com/file/d/1kr-08B5G1teRYOOmE_xh9QE_Sf8PG-OB/view' },
-      { label: 'Infografía rápida', src: 'https://drive.google.com/file/d/1sYMyx4ZIbtkRUOJOkZJuYXgy6MCInBD5/view', kind: 'doc' },
-      { label: 'Tutorial completo del editor PDF', src: 'https://drive.google.com/file/d/1BhJNo-Dp_YbhTxWI_j6OaOrS67n3zI-X/view', kind: 'doc' }
+      TUTORIAL.crear, TUTORIAL.manual, TUTORIAL.individual, TUTORIAL.colectiva,
+      TUTORIAL.crearPdf, TUTORIAL.individualPdf, TUTORIAL.colectivaPdf, TUTORIAL.completo, TUTORIAL.infografia
     ],
-    'editar': [
-      { label: '¿Cómo rellenar un documento a mano?', src: 'https://drive.google.com/file/d/1AVQBeFxIqSiCz5q0xMk2jGNKiyEsryfB/view' },
-      { label: 'Tutorial completo del editor PDF', src: 'https://drive.google.com/file/d/1BhJNo-Dp_YbhTxWI_j6OaOrS67n3zI-X/view', kind: 'doc' },
-      { label: 'Infografía rápida', src: 'https://drive.google.com/file/d/1sYMyx4ZIbtkRUOJOkZJuYXgy6MCInBD5/view', kind: 'doc' }
-    ]
+    'editar': [TUTORIAL.manual, TUTORIAL.manualPdf, TUTORIAL.completo, TUTORIAL.infografia],
+    'fondo': [TUTORIAL.fondo, TUTORIAL.fondoPdf, TUTORIAL.completo],
+    'fondo-blanco': [TUTORIAL.fondo, TUTORIAL.fondoPdf],
+    'fondo-ia': [TUTORIAL.fondo, TUTORIAL.fondoPdf]
   };
   Object.entries(VIDEOS).forEach(([id, list]) => {
     const l = LESSONS.find(x => x.id === id);
