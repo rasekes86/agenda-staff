@@ -281,7 +281,7 @@
       action: { label: 'Abrir el buscador de candidatos', type: 'click', target: null, selector: '.btn-candidates' }
     },
     {
-      id: 'vacaciones', icon: '💼', title: 'Consultar vacaciones', sub: 'Ver las solicitudes de una persona', where: 'panel',
+      id: 'vacaciones', icon: '🌴', svg: '<svg class="wk-svg-icon" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10c-.6 4.2-.6 8 .4 11"/><path d="M8 21h8"/><path d="M12 10C10.2 6.6 6.8 5.7 3.5 7.2"/><path d="M12 10C13.8 6.6 17.2 5.7 20.5 7.2"/><path d="M12 10c-1-3.4.4-6 3.3-7"/><path d="M12 10c-3.6-.6-6.4 1.2-7.4 4.4"/><path d="M12 10c3.6-.6 6.4 1.2 7.4 4.4"/></svg>', title: 'Consultar vacaciones', sub: 'Ver las solicitudes de una persona', where: 'panel',
       keywords: 'vacaciones dias libres ausencia solicitudes maletin palmera persona consultar',
       intro: '¿Quién está de vacaciones? Lo consultamos.',
       steps: [
@@ -445,6 +445,7 @@
     try { chrome.tabs.create({ url: chrome.runtime.getURL(url) }); } catch (e) { window.open(url, '_blank', 'noopener'); }
   };
 
-  window.Worki = { POSES, LESSONS, SUBLESSONS, ACHIEVEMENTS, store, search, norm, rich, escapeHtml, chips, openEditor, markDone,
+  function iconHtml(l) { return l && l.svg ? l.svg : escapeHtml((l && l.icon) || ''); }
+  window.Worki = { iconHtml, POSES, LESSONS, SUBLESSONS, ACHIEVEMENTS, store, search, norm, rich, escapeHtml, chips, openEditor, markDone,
     lesson: id => LESSONS.find(l => l.id === id) || SUBLESSONS.find(l => l.id === id) };
 })();

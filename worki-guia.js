@@ -124,7 +124,7 @@
     const step = lesson.steps[i];
     const last = i === lesson.steps.length - 1;
     const interactive = step.on && step.on !== 'none';
-    root.querySelector('#wkgTitle').textContent = `${lesson.icon} ${lesson.title}`;
+    root.querySelector('#wkgTitle').innerHTML = `${W.iconHtml(lesson)} ${W.escapeHtml(lesson.title)}`;
     root.querySelector('.wkg-count').textContent = `Paso ${i + 1} de ${lesson.steps.length}`;
     root.querySelector('.wkg-say').innerHTML = W.rich(step.t);
     root.querySelector('.wkg-chips').innerHTML = W.chips(step.ui);

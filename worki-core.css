@@ -86,3 +86,5 @@
   .wkm-trophy,.wkm-trophy-icon,.wkm-gain,.wkg-hint.is-action,.wk-svg *,.wk-point .wk-arm-r,.wk-dance .wk-svg,.wk-dance .wk-arm-l,.wk-dance .wk-arm-r,.wkg-spot{animation:none!important}
   .wkg-spot,.wkg-card{transition:none}
 }
+
+.wk-svg-icon{display:inline-block;vertical-align:-0.15em;color:currentColor}
