@@ -142,22 +142,52 @@
   /* ---------- vistas ---------- */
   function showView(name) {
     views.forEach(v => { v.hidden = v.dataset.view !== name; });
-    backBtn.hidden = name === 'home';
+    backBtn.hidden = name === 'home' && !subject;
     panel.querySelector('.wkp-body').scrollTop = 0;
+  }
+
+  /* Materias: Agenda Staff (todas las lecciones actuales) y ERP (en preparación). */
+  const SUBJECTS = [
+    { id: 'agenda', icon: '📅', title: 'Agenda Staff', sub: 'Plantillas, firmas, PDF, candidatos, vacaciones y agenda' },
+    { id: 'erp', icon: '🏢', title: 'ERP', sub: 'Lecciones del ERP de Workout', soon: true }
+  ];
+  let subject = null;
+  const doneCount = () => progress.done.filter(id => W.LESSONS.some(l => l.id === id)).length;
+
+  function renderSubjects() {
+    const n = doneCount();
+    panel.querySelector('.wkp-lessons').innerHTML = SUBJECTS.map(m => {
+      const state = m.soon ? '<span class="wkp-soon">Próximamente</span>' : `<span class="wkp-subject-count">${n}/${W.LESSONS.length}</span>`;
+      return `<li><button type="button" class="wkp-card wkp-subject${m.soon ? ' is-soon' : ''}" data-wkp="subject" data-id="${m.id}">
+        <span class="wkp-card-icon" aria-hidden="true">${m.icon}</span>
+        <span class="wkp-card-text"><strong>${W.escapeHtml(m.title)}</strong><small>${W.escapeHtml(m.sub)}</small></span>
+        ${state}<span class="wkp-card-state" aria-hidden="true">›</span>
+      </button></li>`;
+    }).join('');
+    panel.querySelector('.wkp-progress-home').innerHTML = 'Elige una materia';
+  }
+
+  function renderErp() {
+    panel.querySelector('.wkp-lessons').innerHTML = `<li class="wkp-group" role="presentation">🏢 ERP</li>
+      <li class="wkp-erp-soon"><strong>Lecciones en preparación</strong><span>Muy pronto podrás aprender aquí a usar el ERP de Workout paso a paso.</span></li>`;
+    panel.querySelector('.wkp-progress-home').innerHTML = '';
   }
 
   function renderHome() {
     current = null;
     showView('home');
+    panel.querySelector('.wkp-to-top').hidden = subject !== 'agenda';
+    if (!subject) { renderSubjects(); return; }
+    if (subject === 'erp') { renderErp(); return; }
     const done = progress.done;
-    panel.querySelector('.wkp-lessons').innerHTML = W.LESSONS.map((l, i) => `
+    panel.querySelector('.wkp-lessons').innerHTML = `<li class="wkp-subject-title" role="presentation">📅 Agenda Staff</li>` + W.LESSONS.map((l, i) => `
       ${l.group && l.group !== W.LESSONS[i - 1]?.group ? `<li class="wkp-group" role="presentation">${W.escapeHtml(l.group)}</li>` : ''}
       <li><button type="button" class="wkp-card${done.includes(l.id) ? ' is-done' : ''}" data-wkp="open" data-id="${l.id}">
         <span class="wkp-card-icon" aria-hidden="true">${W.iconHtml(l)}</span>
         <span class="wkp-card-text"><strong>${W.escapeHtml(l.title)}</strong><small>${W.escapeHtml(l.sub)}</small></span>
         <span class="wkp-card-state" aria-label="${done.includes(l.id) ? 'Completada' : 'Pendiente'}">${done.includes(l.id) ? '✓' : '›'}</span>
       </button></li>`).join('');
-    const n = done.filter(id => W.lesson(id)).length;
+    const n = doneCount();
     panel.querySelector('.wkp-progress-home').innerHTML = n
       ? `Has completado <strong>${n} de ${W.LESSONS.length}</strong> lecciones <span class="wkp-mini-bar"><span style="width:${(n / W.LESSONS.length) * 100}%"></span></span>`
       : 'Elige una lección';
@@ -470,7 +500,7 @@
         ? W.rich(`**${CRACKS}** Has conseguido todos los logros. Pulsa en **Ver** para abrir tu diploma.`)
         : W.rich('¡Enhorabuena! Te has graduado en Agenda Staff. Pulsa en **Ver** para abrir tu diploma.'), 'feliz', 'wk-dance');
     } else {
-      const left = W.LESSONS.length - progress.done.filter(id => W.lesson(id)).length;
+      const left = W.LESSONS.length - doneCount();
       box.innerHTML = `<p class="wkp-diploma-hint">🎓 Te ${left === 1 ? 'falta 1 lección' : `faltan ${left} lecciones`} para conseguir el diploma de Workí.</p>`;
       say(W.rich(`Llevas **${got.length} de ${W.ACHIEVEMENTS.length}** logros. ¡Sigue así!`), 'explica', 'wkp-hop');
     }
@@ -576,13 +606,21 @@
     if (what === 'close') close();
     else if (what === 'back') {
       if (current?.parent && el.closest('.wkp-view[data-view="lesson"]')) openLesson(current.parent);
-      else { renderHome(); say(pick(GREETINGS), 'explica', 'wkp-hop'); }
+      else if (current) { if (!subject) subject = 'agenda'; renderHome(); say(pick(GREETINGS), 'explica', 'wkp-hop'); }
+      else { subject = null; renderHome(); say(pick(GREETINGS), 'explica', 'wkp-hop'); }
     }
     else if (what === 'send-question') void sendQuestion();
     else if (what === 'badges') renderBadges(championshipEnabled() ? 'ranking' : 'stats');
     else if (what === 'tab') { champ.tab = el.dataset.tab; diplomaOpen = false; renderTabs(); }
     else if (what === 'avatar') { suggest(); tipHat(); }
     else if (what === 'open') openLesson(el.dataset.id);
+    else if (what === 'subject') {
+      subject = el.dataset.id;
+      renderHome();
+      say(subject === 'erp'
+        ? W.rich('Estoy preparando las lecciones del **ERP**. ¡Muy pronto las tendrás aquí!')
+        : W.rich('Estas son las lecciones de **Agenda Staff**. Elige una y te lo enseño.'), subject === 'erp' ? 'piensa' : 'explica', 'wkp-hop');
+    }
     else if (what === 'start-suggested' && suggestion) openLesson(suggestion);
     else if (what === 'guide') guide();
     else if (what === 'written') showWritten();
@@ -607,6 +645,7 @@
     progress = await W.store.load();
     panel.querySelector('#wkpAsk').value = '';
     clearResults();
+    subject = null;
     renderHome();
     say(pick(GREETINGS), 'explica', 'wkp-hop');
     panel.hidden = false;

@@ -370,7 +370,7 @@
     { id: 'curiosidad', icon: '💬', title: 'Pregunta sin miedo', desc: 'Pregúntale algo a Workí', test: p => p.asked >= 1 },
     { id: 'primera-moneda', icon: '🪙', title: 'Primera moneda W', desc: 'Genera tu primer PDF con plantilla', test: p => (p.coins || 0) >= 1 },
     { id: 'hucha', icon: '💰', title: 'Hucha llena', desc: 'Consigue 100 monedas W', test: p => (p.coins || 0) >= 100 },
-    { id: 'mitad', icon: '🥈', title: 'Mitad del camino', desc: `Completa ${Math.ceil(LESSONS.length / 2)} lecciones`, test: p => p.done.length >= Math.ceil(LESSONS.length / 2) },
+    { id: 'mitad', icon: '🥈', title: 'Mitad del camino', desc: `Completa ${Math.ceil(LESSONS.length / 2)} lecciones`, test: p => p.done.filter(id => LESSONS.some(l => l.id === id)).length >= Math.ceil(LESSONS.length / 2) },
     { id: 'graduacion', icon: '🎓', title: 'Graduación', desc: 'Completa todas las lecciones', test: p => LESSONS.every(l => p.done.includes(l.id)) }
   ];
 
