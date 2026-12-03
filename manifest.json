@@ -46,7 +46,9 @@
         "https://*/*"
       ],
       "js": [
-        "mascota/content.js"
+        "mascota/content.js",
+        "mascota-evora/config.js",
+        "mascota-evora/content.js"
       ],
       "run_at": "document_idle"
     }
@@ -89,7 +91,9 @@
         "mascota/frames.json",
         "mascota/sprites/*.webp",
         "clearcut/dist/*",
-        "clearcut/dist/assets/*"
+        "clearcut/dist/assets/*",
+        "mascota-evora/frames.json",
+        "mascota-evora/sprites/*.webp"
       ],
       "matches": [
         "<all_urls>"
