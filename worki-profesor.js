@@ -185,8 +185,8 @@
     const vids = current.videos;
     panel.querySelector('.wkp-video-btns').innerHTML = vids === undefined ? '' : vids.length
       ? vids.map((v, i) => `<button type="button" class="wkp-mode wkp-mode-video" data-wkp="video" data-index="${i}">
-          <span class="wkp-mode-icon" aria-hidden="true">🎬</span>
-          <span><strong>Ver el vídeo${v.label ? `: ${W.escapeHtml(v.label)}` : ''}</strong><small>Mira cómo se hace de principio a fin.</small></span></button>`).join('')
+          <span class="wkp-mode-icon" aria-hidden="true">${v.kind === 'doc' ? '📄' : '🎬'}</span>
+          <span class="wkp-mode-text"><strong>${v.kind === 'doc' ? `Ver la ${W.escapeHtml(v.label.charAt(0).toLowerCase() + v.label.slice(1))}` : `Ver el vídeo${v.label ? `: ${W.escapeHtml(v.label)}` : ''}`}</strong><small>${v.kind === 'doc' ? 'Resumen de un vistazo (se abre en Google Drive).' : 'Mira cómo se hace de principio a fin (se abre en Google Drive).'}</small></span></button>`).join('')
       : `<button type="button" class="wkp-mode wkp-mode-video is-soon" disabled>
           <span class="wkp-mode-icon" aria-hidden="true">🎬</span>
           <span><strong>Ver el vídeo</strong><small>Próximamente: el vídeo de esta lección estará disponible muy pronto.</small></span></button>`;
@@ -200,7 +200,7 @@
     if (!src) return;
     if (/^https:\/\//i.test(src)) {
       try { chrome.tabs.create({ url: src }); } catch (e) { window.open(src, '_blank', 'noopener'); }
-      say(W.rich('Te he abierto el vídeo en otra pestaña. Cuando lo veas, prueba **Enséñame en pantalla** para practicarlo.'), 'explica', 'wk-point');
+      say(W.rich(`Te he abierto ${video.kind === 'doc' ? 'la infografía' : 'el vídeo'} en otra pestaña (entra con tu cuenta de Workout). Después, prueba **Enséñame en pantalla** para practicarlo.`), 'explica', 'wk-point');
       return;
     }
     if (!/^[\w\-\/]+\.(mp4|webm)$/i.test(src)) return;

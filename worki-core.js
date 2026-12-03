@@ -280,14 +280,18 @@
    * Para añadir vídeos a otra lección, añade su id aquí (p. ej. 'firmas': []).
    */
   const VIDEOS = {
+    // Vídeos en Google Drive (carpeta Agenda Staff › Tutoriales, solo cuentas de Workout).
     'crear-plantilla': [
-      { label: 'Una por trabajador', src: '' },
-      { label: 'Colectiva', src: '' }
+      { label: '¿Cómo hacer una plantilla?', src: 'https://drive.google.com/file/d/1UR3HPezN2IzCpxbt57gvtHkywe21pHbV/view' },
+      { label: 'Manual: una por trabajador', src: 'https://drive.google.com/file/d/1AVQBeFxIqSiCz5q0xMk2jGNKiyEsryfB/view' },
+      { label: 'Múltiple', src: 'https://drive.google.com/file/d/1ZRDpwc8QCqxSicjkIWnGSCJolxBkitlO/view' },
+      { label: 'Colectiva', src: 'https://drive.google.com/file/d/1kr-08B5G1teRYOOmE_xh9QE_Sf8PG-OB/view' },
+      { label: 'Infografía rápida', src: 'https://drive.google.com/file/d/1sYMyx4ZIbtkRUOJOkZJuYXgy6MCInBD5/view', kind: 'doc' }
     ]
   };
   Object.entries(VIDEOS).forEach(([id, list]) => {
     const l = LESSONS.find(x => x.id === id);
-    if (l) l.videos = (Array.isArray(list) ? list : [{ label: '', src: list }]).map(v => ({ label: String(v.label || ''), src: String(v.src || '').trim() })).filter(v => v.src);
+    if (l) l.videos = (Array.isArray(list) ? list : [{ label: '', src: list }]).map(v => ({ label: String(v.label || ''), src: String(v.src || '').trim(), kind: v.kind === 'doc' ? 'doc' : 'video' })).filter(v => v.src);
   });
 
   /* Orden de prioridad y secciones de la lista de lecciones. */
