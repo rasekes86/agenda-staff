@@ -1746,6 +1746,17 @@ async function refreshNotasStaff(userId=currentUser?.id,purge=false){
   }catch(e){if(valid()){clearNotasStaff();console.warn('Notas Staff: no disponibles (¿falta ejecutar supabase/notas_staff.sql?)',e);}}
 }
 
+// Aviso de las 18:30: abre y resalta la caja de Notas Staff si el panel está abierto.
+chrome.runtime?.onMessage?.addListener(message=>{
+  if(message?.type!=='NOTAS_STAFF_REMINDER')return;
+  void refreshNotasStaff().then(()=>{
+    const section=$('notasStaff');if(!section||section.hidden)return;
+    section.querySelector('details').open=true;
+    section.scrollIntoView({behavior:'smooth',block:'start'});
+    section.classList.remove('is-reminder');void section.offsetWidth;section.classList.add('is-reminder');
+  });
+});
+
 async function loadEvents() {
   if (!session || !currentUser) {
     console.log('No session, skipping load');

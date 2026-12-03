@@ -4962,3 +4962,5 @@ body {
 .notas-staff-del{flex:none;min-width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--txt2);font-size:16px;line-height:1;cursor:pointer;padding:0 4px}
 .notas-staff-del:hover{color:#E42320}
 .notas-staff-del.is-confirm{background:#E42320;color:#fff;font-size:11px;font-weight:700}
+@keyframes notasStaffPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}50%{box-shadow:0 0 0 4px rgba(245,158,11,.45)}}
+.notas-staff.is-reminder{animation:notasStaffPulse 1s ease-in-out 3}

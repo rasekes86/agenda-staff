@@ -824,3 +824,119 @@ setInterval(() => {
     console.log('Cleared notified events for new day');
   }
 }, MIDNIGHT_CLEANUP_INTERVAL_MS);
+
+// ============================================
+// NOTAS STAFF · aviso diario de guardia a las 18:30
+// ============================================
+const NOTAS_STAFF_ALARM = 'notas-staff-guardia';
+const NOTAS_STAFF_HOUR = 18;
+const NOTAS_STAFF_MINUTE = 30;
+const NOTAS_STAFF_NOTIFICATION = 'notas-staff-guardia';
+
+function nextNotasStaffTime(from = new Date()) {
+  const next = new Date(from);
+  next.setHours(NOTAS_STAFF_HOUR, NOTAS_STAFF_MINUTE, 0, 0);
+  if (next.getTime() <= from.getTime()) next.setDate(next.getDate() + 1);
+  return next.getTime();
+}
+
+async function scheduleNotasStaffAlarm() {
+  try {
+    // Se programa cada día a mano para respetar el cambio de hora (verano/invierno).
+    await chrome.alarms.create(NOTAS_STAFF_ALARM, { when: nextNotasStaffTime() });
+  } catch (error) {
+    console.warn('[Notas Staff] No se pudo programar el aviso de las 18:30:', error);
+  }
+}
+
+async function fetchNotasStaffPending() {
+  const stored = await chrome.storage.local.get(['session']);
+  const token = stored.session?.access_token;
+  if (!token) return null;
+  const url = 'https://iugutcsukxkxlgpkmzxt.supabase.co/rest/v1/notas_staff?select=texto,hecho,created_at&hecho=eq.false&order=created_at.desc&limit=50';
+  const key = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1Z3V0Y3N1a3hreGxncGttenh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzc5OTExMjksImV4cCI6MjA1MzU2NzEyOX0.PpolAzqqXNBOhRlUVzplqkKeGQxzfed4gH377CidVJE';
+  try {
+    const response = await fetch(url, { headers: { apikey: key, Authorization: `Bearer ${token}` } });
+    if (!response.ok) return null; // sesión caducada o tabla aún no creada: aviso genérico
+    const important = text => /^\s*importante\s*:/i.test(String(text || ''));
+    const weekAgo = Date.now() - 7 * 864e5;
+    return (await response.json())
+      .filter(n => important(n.texto) || new Date(n.created_at).getTime() >= weekAgo)
+      .sort((a, b) => important(b.texto) - important(a.texto));
+  } catch (_) {
+    return null;
+  }
+}
+
+const todayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+function inGuardiaWindow(now = new Date()) {
+  const mins = now.getHours() * 60 + now.getMinutes();
+  return mins >= NOTAS_STAFF_HOUR * 60 + NOTAS_STAFF_MINUTE;
+}
+
+// Avisa una sola vez al día, a partir de las 18:30 (si Chrome se abre más tarde, avisa al abrirlo).
+async function maybeShowNotasStaffReminder() {
+  if (!inGuardiaWindow()) return;
+  const { notasStaffLastReminder } = await chrome.storage.local.get('notasStaffLastReminder');
+  if (notasStaffLastReminder === todayKey()) return;
+  await chrome.storage.local.set({ notasStaffLastReminder: todayKey() });
+  await showNotasStaffReminder();
+}
+
+async function showNotasStaffReminder() {
+  try {
+    const granted = await chrome.permissions.contains({ permissions: ['notifications'] });
+    if (!granted) return;
+  } catch (_) { return; }
+  const notes = await fetchNotasStaffPending();
+  let message;
+  if (notes === null) message = 'Hora de la guardia: abre Agenda Staff y revisa las Notas Staff.';
+  else if (!notes.length) message = 'Hora de la guardia: no hay notas pendientes hoy.';
+  else {
+    const lines = notes.slice(0, 3).map(n => '• ' + String(n.texto).replace(/\s+/g, ' ').slice(0, 90));
+    if (notes.length > 3) lines.push(`… y ${notes.length - 3} más`);
+    message = lines.join('\n');
+  }
+  const title = notes && notes.length
+    ? `📝 Notas Staff · Guardia (${notes.length} pendiente${notes.length === 1 ? '' : 's'})`
+    : '📝 Notas Staff · Guardia';
+  await chrome.notifications.clear(NOTAS_STAFF_NOTIFICATION).catch(() => {});
+  chrome.notifications.create(NOTAS_STAFF_NOTIFICATION, {
+    type: 'basic',
+    iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+    title,
+    message,
+    priority: 2,
+    requireInteraction: true
+  });
+  try { await playNotificationSound('bell'); } catch (_) {}
+  chrome.runtime.sendMessage({ type: 'NOTAS_STAFF_REMINDER' }).catch(() => {});
+}
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name !== NOTAS_STAFF_ALARM) return;
+  void (async () => {
+    await maybeShowNotasStaffReminder();
+    await scheduleNotasStaffAlarm();
+  })();
+});
+
+chrome.notifications.onClicked.addListener(async notificationId => {
+  if (notificationId !== NOTAS_STAFF_NOTIFICATION) return;
+  chrome.notifications.clear(notificationId);
+  try {
+    const win = await chrome.windows.getLastFocused();
+    if (win?.id !== undefined) {
+      await chrome.windows.update(win.id, { focused: true });
+      await chrome.sidePanel.open({ windowId: win.id });
+    }
+  } catch (_) { /* si Chrome no deja abrir el panel, la persona lo abre con el icono */ }
+  setTimeout(() => chrome.runtime.sendMessage({ type: 'NOTAS_STAFF_REMINDER' }).catch(() => {}), 600);
+});
+
+chrome.runtime.onInstalled.addListener(() => { void scheduleNotasStaffAlarm(); });
+chrome.runtime.onStartup.addListener(() => {
+  void chrome.alarms.get(NOTAS_STAFF_ALARM).then(alarm => { if (!alarm) return scheduleNotasStaffAlarm(); });
+  void maybeShowNotasStaffReminder();
+});
+void chrome.alarms.get(NOTAS_STAFF_ALARM).then(alarm => { if (!alarm) return scheduleNotasStaffAlarm(); }).catch(() => {});
