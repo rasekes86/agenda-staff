@@ -5,6 +5,7 @@
 (function () {
   'use strict';
   const W = window.Worki;
+  const championshipEnabled = () => window.WorkiMonedas?.CHAMPIONSHIP_ENABLED === true;
   if (!W) return;
 
   const GREETINGS = [
@@ -29,7 +30,7 @@
       <header class="wkp-head">
         <button type="button" class="wkp-icon-btn" data-wkp="back" aria-label="Volver a las lecciones" hidden>←</button>
         <h3 id="wkpTitle"><span class="wkp-w" aria-hidden="true">W</span> Workí · Profesor</h3>
-        <button type="button" class="wkp-trophy" data-wkp="badges" aria-label="Mis monedas W y campeonato" title="Mis monedas W y campeonato">
+        <button type="button" class="wkp-trophy" data-wkp="badges" aria-label="Mis monedas W y logros" title="Mis monedas W y logros">
           <img src="worki-moneda.png" alt="" width="22" height="22"><span class="wkp-coin-count">0</span>
         </button>
         <button type="button" class="wkp-icon-btn" data-wkp="close" aria-label="Cerrar">&times;</button>
@@ -86,12 +87,12 @@
         </section>
 
         <section class="wkp-view" data-view="badges" hidden>
-          <div class="wkp-tabs" role="tablist" aria-label="Campeonato">
-            <button type="button" role="tab" class="wkp-tab" data-wkp="tab" data-tab="ranking">🥇 Campeonato</button>
+          <div class="wkp-tabs" role="tablist" aria-label="Estadísticas y logros">
+            <button type="button" role="tab" class="wkp-tab" data-wkp="tab" data-tab="ranking" ${championshipEnabled() ? "" : "hidden style=\"display:none\""}>🥇 Campeonato</button>
             <button type="button" role="tab" class="wkp-tab" data-wkp="tab" data-tab="stats">📊 Mis números</button>
             <button type="button" role="tab" class="wkp-tab" data-wkp="tab" data-tab="logros">🎖️ Logros</button>
           </div>
-          <div class="wkp-tabpanel" data-tab="ranking" role="tabpanel">
+          <div class="wkp-tabpanel" data-tab="ranking" role="tabpanel" hidden>
             <ol class="wkp-ranking"></ol>
             <p class="wkp-rank-note">Cada PDF bien generado con una plantilla = 1 moneda W (un documento colectivo rellenado = 1 moneda). Cada 50 monedas = 1 trofeo 🏆.</p>
           </div>
@@ -291,7 +292,7 @@
   /* ---------- campeonato, estadísticas y logros ---------- */
   const M = () => window.WorkiMonedas;
   const TROPHY_EVERY = window.WorkiMonedas?.TROPHY_EVERY || 50;
-  let champ = { tab: 'ranking', data: null, error: null, local: null };
+  let champ = { tab: championshipEnabled() ? 'ranking' : 'stats', data: null, error: null, local: null };
   const trophies = n => Math.floor((Number(n) || 0) / TROPHY_EVERY);
   const fmt = n => Number(n || 0).toLocaleString('es-ES');
   const coinImg = size => `<img src="worki-moneda.png" alt="" width="${size}" height="${size}">`;
@@ -299,7 +300,9 @@
   async function loadChampionship() {
     champ.error = null; champ.data = null;
     try { champ.local = await M()?.localStats(); } catch (e) { champ.local = null; }
-    try { await M()?.flush(); champ.data = await M()?.ranking(); } catch (e) { champ.error = e?.reason || 'offline'; }
+    if (championshipEnabled()) {
+      try { await M()?.flush(); champ.data = await M()?.ranking(); } catch (e) { champ.error = e?.reason || 'offline'; }
+    }
     updateCoinBadge();
   }
 
@@ -318,15 +321,17 @@
   async function renderBadges(tab) {
     current = null;
     showView('badges');
-    champ.tab = tab || champ.tab || 'ranking';
+    champ.tab = tab || champ.tab || 'stats';
+    if (!championshipEnabled() && champ.tab === 'ranking') champ.tab = 'stats';
     renderTabs();
     panel.querySelector('.wkp-ranking').innerHTML = '<li class="wkp-rank-empty">Cargando el campeonato…</li>';
-    say(W.rich('¡Te doy la bienvenida al campeonato! Cada PDF bien generado te da una **moneda W** y cada 50, un **trofeo** 🏆.'), 'feliz', 'wkp-hop');
+    say(W.rich(championshipEnabled() ? '¡Te doy la bienvenida al campeonato! Cada PDF bien generado te da una **moneda W** y cada 50, un **trofeo** 🏆.' : 'Aquí tienes tus **monedas W**, estadísticas personales y logros.'), 'feliz', 'wkp-hop');
     await loadChampionship();
     renderTabs();
   }
 
   function renderTabs() {
+    if (!championshipEnabled() && champ.tab === 'ranking') champ.tab = 'stats';
     panel.querySelectorAll('.wkp-tab').forEach(b => {
       const on = b.dataset.tab === champ.tab;
       b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on));
@@ -338,6 +343,7 @@
   }
 
   function renderRanking() {
+    if (!championshipEnabled()) return;
     const list = panel.querySelector('.wkp-ranking');
     if (champ.error) {
       const msg = {
@@ -396,7 +402,7 @@
       card('✅', rate === null ? '—' : `${rate} %`, 'sin incidencias') +
       card('✍️', fmt(s.sin_firma), 'sin firma guardada') +
       card('⚠️', fmt(s.errores), 'con error') +
-      `<p class="wkp-rank-note">${mine ? 'Datos del campeonato del equipo.' : 'Datos de este navegador (el campeonato del equipo aún no está disponible).'}</p>`;
+      `<p class="wkp-rank-note">${mine ? 'Datos del campeonato del equipo.' : 'Estadísticas personales de este navegador.'}</p>`;
   }
 
   function renderLogros() {
@@ -521,7 +527,7 @@
       if (current?.parent && el.closest('.wkp-view[data-view="lesson"]')) openLesson(current.parent);
       else { renderHome(); say(pick(GREETINGS), 'explica', 'wkp-hop'); }
     }
-    else if (what === 'badges') renderBadges('ranking');
+    else if (what === 'badges') renderBadges(championshipEnabled() ? 'ranking' : 'stats');
     else if (what === 'tab') { champ.tab = el.dataset.tab; renderTabs(); }
     else if (what === 'avatar') { suggest(); tipHat(); }
     else if (what === 'open') openLesson(el.dataset.id);
