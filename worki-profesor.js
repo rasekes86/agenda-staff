@@ -49,19 +49,11 @@
           </form>
           <p class="wkp-question-privacy">No incluyas DNI, nombres de trabajadores ni datos confidenciales. Las dudas sin respuesta pueden enviarse al equipo de tutoriales.</p>
           <div class="wkp-results" hidden></div>
-          <button type="button" class="wkp-btn wkp-btn-sec wkp-full" data-wkp="questions" hidden>📋 Dudas pendientes</button>
           <div class="wkp-progress-home"></div>
           <ul class="wkp-lessons" role="list"></ul>
           <button type="button" class="wkp-btn wkp-btn-sec wkp-full wkp-to-top" data-wkp="top">↑ Volver arriba</button>
         </section>
 
-        <section class="wkp-view" data-view="questions" hidden>
-          <h4>Dudas pendientes</h4>
-          <p class="wkp-question-privacy">Consultas recibidas para preparar nuevos tutoriales.</p>
-          <label>Estado <select class="wkp-question-filter"><option value="all">Todos</option><option value="pendiente">Pendientes</option><option value="en_desarrollo">En desarrollo</option><option value="resuelta">Resueltas</option></select></label>
-          <button type="button" class="wkp-btn wkp-btn-sec" data-wkp="refresh-questions">Actualizar</button>
-          <div class="wkp-question-list" aria-live="polite"></div>
-        </section>
         <section class="wkp-view" data-view="lesson" hidden>
           <div class="wkp-lesson-top">
             <span class="wkp-lesson-icon" aria-hidden="true"></span>
@@ -122,7 +114,6 @@
 
     panel.addEventListener('click', onClick);
     panel.querySelector('.wkp-ask').addEventListener('submit', event => { event.preventDefault(); ask(); });
-    panel.querySelector('.wkp-question-filter').addEventListener('change', () => void renderQuestions());
     panel.querySelector('#wkpAsk').maxLength = 500;
     panel.querySelector('#wkpAsk').addEventListener('input', event => { if (!event.target.value.trim()) clearResults(); });
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && panel && !panel.hidden) close(); });
@@ -285,13 +276,6 @@
   let lastQuestion = '';
   let sendingQuestion = false;
   let questionRequestId = null;
-  let questionsRevision = 0;
-  async function refreshQuestionsAccess() {
-    const button = panel?.querySelector('[data-wkp="questions"]');
-    if (!button) return;
-    button.hidden = true;
-    try { button.hidden = !(await window.WorkiDudas.isAdmin()); } catch {}
-  }
   async function sendQuestion() {
     if (sendingQuestion || !lastQuestion) return;
     const question = lastQuestion;
@@ -308,49 +292,6 @@
       say(W.escapeHtml(e.message || 'No se pudo enviar la duda. Puedes volver a intentarlo.'), 'piensa', 'wkp-hop');
       if (button) button.disabled = false;
     } finally { sendingQuestion = false; }
-  }
-  async function renderQuestions() {
-    const seq = ++questionsRevision;
-    const list = panel.querySelector('.wkp-question-list');
-    const filter = panel.querySelector('.wkp-question-filter').value;
-    list.textContent = 'Cargando dudas…';
-    try {
-      if (!(await window.WorkiDudas.isAdmin())) throw new Error('No tienes permiso para consultar las dudas.');
-      const rows = await window.WorkiDudas.list();
-      if (seq !== questionsRevision) return;
-      const grouped = new Map();
-      for (const row of rows) {
-        const key = W.norm(row.question).trim().replace(/\s+/g,' ');
-        if (!grouped.has(key)) grouped.set(key, []);
-        grouped.get(key).push(row);
-      }
-      const groups = [...grouped.values()].sort((a,b) => b.length-a.length);
-      list.replaceChildren();
-      for (const group of groups) {
-        const visible = group.filter(r => filter === 'all' || r.status === filter);
-        if (!visible.length) continue;
-        const card = document.createElement('article');
-        card.className = 'wkp-question-card';
-        const title = document.createElement('strong'); title.textContent = group[0].question;
-        const meta = document.createElement('small'); meta.textContent = group.length + ' consulta(s) · ' + new Date(group[0].created_at).toLocaleDateString('es-ES');
-        const status = document.createElement('select'); status.setAttribute('aria-label','Estado de la duda');
-        const allSame = group.every(r => r.status === group[0].status);
-        if (!allSame) { const opt = new Option('Estados distintos',''); opt.disabled=true; status.add(opt); }
-        for (const [v,l] of [['pendiente','Pendiente'],['en_desarrollo','En desarrollo'],['resuelta','Resuelta']]) status.add(new Option(l,v));
-        status.value=allSame?group[0].status:'';
-        status.addEventListener('change',async()=>{
-          status.disabled=true;
-          try { await window.WorkiDudas.setStatus(group.map(r=>r.id),status.value); if(typeof loadEvents==='function')void loadEvents(); await renderQuestions(); }
-          catch(e){ status.disabled=false; status.value=allSame?group[0].status:''; say(W.escapeHtml(e.message||'No se pudo actualizar.'),'piensa','wk-point'); }
-        });
-        card.append(title,meta,status); list.append(card);
-      }
-      if (!list.children.length) list.textContent='No hay dudas en este estado.';
-    } catch(e) { if(seq===questionsRevision) list.textContent=e.message||'No se pudieron cargar las dudas.'; }
-  }
-  async function openQuestions() {
-    if (!(await window.WorkiDudas.isAdmin().catch(()=>false))) return;
-    current=null; showView('questions'); say('Aquí podéis revisar las preguntas que aún no tienen tutorial.','explica','wk-point'); await renderQuestions();
   }
   async function ask() {
     const q = panel.querySelector('#wkpAsk').value.trim();
@@ -610,8 +551,6 @@
       if (current?.parent && el.closest('.wkp-view[data-view="lesson"]')) openLesson(current.parent);
       else { renderHome(); say(pick(GREETINGS), 'explica', 'wkp-hop'); }
     }
-    else if (what === 'questions') void openQuestions();
-    else if (what === 'refresh-questions') void renderQuestions();
     else if (what === 'send-question') void sendQuestion();
     else if (what === 'badges') renderBadges(championshipEnabled() ? 'ranking' : 'stats');
     else if (what === 'tab') { champ.tab = el.dataset.tab; renderTabs(); }
@@ -644,7 +583,6 @@
     panel.hidden = false;
     $('btnWorki')?.setAttribute('aria-expanded', 'true');
     void loadChampionship();
-    void refreshQuestionsAccess();
     panel.querySelector('#wkpAsk').focus();
   }
 
