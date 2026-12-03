@@ -2168,3 +2168,11 @@ body.light-mode .template-preview-close { background: #f1f5f9; color: #0f172a; b
 body.light-mode .template-preview-page figcaption,
 body.light-mode .template-preview-empty { color: #334155; }
 @media (max-width: 640px) { .template-preview-page { width: min(320px, 84vw); } }
+
+/* Recorte ClearCut integrado en la barra y el visor PDF */
+.clearcut-label,.clearcut-progress{display:block;color:#cbd5e1;font-size:12px;line-height:1.45;margin:8px 0}
+.clearcut-progress[hidden]{display:none}
+.clearcut-select{width:100%;padding:8px;margin-bottom:8px;background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:6px}
+body.light-mode .clearcut-label,body.light-mode .clearcut-progress{color:#334155}
+body.light-mode .clearcut-select{background:#fff;color:#1e293b;border-color:#94a3b8}
+.white-bg-preview canvas.clearcut-transparent{background-color:#fff;background-image:conic-gradient(#d5dbe2 25%,#fff 0 50%,#d5dbe2 0 75%,#fff 0);background-size:18px 18px}

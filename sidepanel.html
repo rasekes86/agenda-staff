@@ -91,8 +91,8 @@
           </svg>
           Añadir
         </button>
-        <a class="btn-screenshot btn-candidates" href="candidates.html" target="_blank" rel="noopener" title="Buscar y exportar candidatos" aria-label="Buscar y exportar candidatos" style="text-decoration:none;font-size:15px">👥</a>
-        <button class="btn-screenshot" id="btnScreenshot" title="Capturar área de pantalla">✂</button>
+        <a class="btn-screenshot btn-candidates" href="candidates.html" target="_blank" rel="noopener" title="Buscar y exportar candidatos" aria-label="Buscar y exportar candidatos" style="text-decoration:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></a>
+        <button class="btn-screenshot" id="btnScreenshot" title="Capturar área de pantalla" aria-label="Capturar área de pantalla"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.2 8.2 20 20M14 14l-2-2M8.2 15.8 20 4"/></svg></button>
         <button class="btn-pdf" id="btnPdf" title="Herramientas PDF">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -132,6 +132,9 @@
             </div>
             <button class="btn-eguz-toggle" id="btnToggleEguz" type="button" aria-pressed="false" hidden>
               <span aria-hidden="true">🦊</span><span id="eguzToggleLabel">Eguz está desactivado</span>
+            </button>
+            <button class="btn-eguz-toggle" id="btnToggleEvoraPet" type="button" aria-pressed="false" hidden>
+              <span aria-hidden="true">🐱</span><span id="evoraPetToggleLabel">Gatito desactivado</span>
             </button>
             <hr>
             <button class="btn-logout" id="btnLogout">
@@ -525,10 +528,13 @@
   </div>
 
   <script src="signature-vector.js"></script>
+  <script src="mascota-evora/config.js"></script>
+  <script src="mascota-evora/panel.js"></script>
   <script src="sidepanel.js"></script>
   <script src="worki-core.js"></script>
   <script src="worki-guia.js"></script>
   <script src="worki-monedas.js"></script>
+  <script src="worki-dudas.js"></script>
   <script src="worki-profesor.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
 (function () {
   'use strict';
   const W = window.Worki;
+  const championshipEnabled = () => window.WorkiMonedas?.CHAMPIONSHIP_ENABLED === true;
   if (!W) return;
 
   const GREETINGS = [
@@ -29,7 +30,7 @@
       <header class="wkp-head">
         <button type="button" class="wkp-icon-btn" data-wkp="back" aria-label="Volver a las lecciones" hidden>←</button>
         <h3 id="wkpTitle"><span class="wkp-w" aria-hidden="true">W</span> Workí · Profesor</h3>
-        <button type="button" class="wkp-trophy" data-wkp="badges" aria-label="Mis monedas W y campeonato" title="Mis monedas W y campeonato">
+        <button type="button" class="wkp-trophy" data-wkp="badges" aria-label="Mis monedas W y logros" title="Mis monedas W y logros">
           <img src="worki-moneda.png" alt="" width="22" height="22"><span class="wkp-coin-count">0</span>
         </button>
         <button type="button" class="wkp-icon-btn" data-wkp="close" aria-label="Cerrar">&times;</button>
@@ -46,12 +47,21 @@
             <input id="wkpAsk" type="search" autocomplete="off" placeholder="Oye, Workí: ¿cómo junto dos PDF?">
             <button type="submit" class="wkp-ask-btn" aria-label="Preguntar">→</button>
           </form>
+          <p class="wkp-question-privacy">No incluyas DNI, nombres de trabajadores ni datos confidenciales. Las dudas sin respuesta pueden enviarse al equipo de tutoriales.</p>
           <div class="wkp-results" hidden></div>
+          <button type="button" class="wkp-btn wkp-btn-sec wkp-full" data-wkp="questions" hidden>📋 Dudas pendientes</button>
           <div class="wkp-progress-home"></div>
           <ul class="wkp-lessons" role="list"></ul>
           <button type="button" class="wkp-btn wkp-btn-sec wkp-full wkp-to-top" data-wkp="top">↑ Volver arriba</button>
         </section>
 
+        <section class="wkp-view" data-view="questions" hidden>
+          <h4>Dudas pendientes</h4>
+          <p class="wkp-question-privacy">Consultas recibidas para preparar nuevos tutoriales.</p>
+          <label>Estado <select class="wkp-question-filter"><option value="all">Todos</option><option value="pendiente">Pendientes</option><option value="en_desarrollo">En desarrollo</option><option value="resuelta">Resueltas</option></select></label>
+          <button type="button" class="wkp-btn wkp-btn-sec" data-wkp="refresh-questions">Actualizar</button>
+          <div class="wkp-question-list" aria-live="polite"></div>
+        </section>
         <section class="wkp-view" data-view="lesson" hidden>
           <div class="wkp-lesson-top">
             <span class="wkp-lesson-icon" aria-hidden="true"></span>
@@ -86,12 +96,12 @@
         </section>
 
         <section class="wkp-view" data-view="badges" hidden>
-          <div class="wkp-tabs" role="tablist" aria-label="Campeonato">
-            <button type="button" role="tab" class="wkp-tab" data-wkp="tab" data-tab="ranking">🥇 Campeonato</button>
+          <div class="wkp-tabs" role="tablist" aria-label="Estadísticas y logros">
+            <button type="button" role="tab" class="wkp-tab" data-wkp="tab" data-tab="ranking" ${championshipEnabled() ? "" : "hidden style=\"display:none\""}>🥇 Campeonato</button>
             <button type="button" role="tab" class="wkp-tab" data-wkp="tab" data-tab="stats">📊 Mis números</button>
             <button type="button" role="tab" class="wkp-tab" data-wkp="tab" data-tab="logros">🎖️ Logros</button>
           </div>
-          <div class="wkp-tabpanel" data-tab="ranking" role="tabpanel">
+          <div class="wkp-tabpanel" data-tab="ranking" role="tabpanel" hidden>
             <ol class="wkp-ranking"></ol>
             <p class="wkp-rank-note">Cada PDF bien generado con una plantilla = 1 moneda W (un documento colectivo rellenado = 1 moneda). Cada 50 monedas = 1 trofeo 🏆.</p>
           </div>
@@ -112,6 +122,8 @@
 
     panel.addEventListener('click', onClick);
     panel.querySelector('.wkp-ask').addEventListener('submit', event => { event.preventDefault(); ask(); });
+    panel.querySelector('.wkp-question-filter').addEventListener('change', () => void renderQuestions());
+    panel.querySelector('#wkpAsk').maxLength = 500;
     panel.querySelector('#wkpAsk').addEventListener('input', event => { if (!event.target.value.trim()) clearResults(); });
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && panel && !panel.hidden) close(); });
   }
@@ -186,7 +198,7 @@
     panel.querySelector('.wkp-video-btns').innerHTML = vids === undefined ? '' : vids.length
       ? vids.map((v, i) => `<button type="button" class="wkp-mode wkp-mode-video" data-wkp="video" data-index="${i}">
           <span class="wkp-mode-icon" aria-hidden="true">${v.kind === 'doc' ? '📄' : '🎬'}</span>
-          <span class="wkp-mode-text"><strong>${v.kind === 'doc' ? `Ver la ${W.escapeHtml(v.label.charAt(0).toLowerCase() + v.label.slice(1))}` : `Ver el vídeo${v.label ? `: ${W.escapeHtml(v.label)}` : ''}`}</strong><small>${v.kind === 'doc' ? 'Resumen de un vistazo (se abre en Google Drive).' : 'Mira cómo se hace de principio a fin (se abre en Google Drive).'}</small></span></button>`).join('')
+          <span class="wkp-mode-text"><strong>${v.kind === 'doc' ? `Ver: ${W.escapeHtml(v.label)}` : `Ver el vídeo${v.label ? `: ${W.escapeHtml(v.label)}` : ''}`}</strong><small>${v.kind === 'doc' ? 'Resumen de un vistazo (se abre en Google Drive).' : 'Mira cómo se hace de principio a fin (se abre en Google Drive).'}</small></span></button>`).join('')
       : `<button type="button" class="wkp-mode wkp-mode-video is-soon" disabled>
           <span class="wkp-mode-icon" aria-hidden="true">🎬</span>
           <span><strong>Ver el vídeo</strong><small>Próximamente: el vídeo de esta lección estará disponible muy pronto.</small></span></button>`;
@@ -200,7 +212,7 @@
     if (!src) return;
     if (/^https:\/\//i.test(src)) {
       try { chrome.tabs.create({ url: src }); } catch (e) { window.open(src, '_blank', 'noopener'); }
-      say(W.rich(`Te he abierto ${video.kind === 'doc' ? 'la infografía' : 'el vídeo'} en otra pestaña (entra con tu cuenta de Workout). Después, prueba **Enséñame en pantalla** para practicarlo.`), 'explica', 'wk-point');
+      say(W.rich(`Te he abierto ${video.kind === 'doc' ? 'el documento' : 'el vídeo'} en otra pestaña (entra con tu cuenta de Workout). Después, prueba **Enséñame en pantalla** para practicarlo.`), 'explica', 'wk-point');
       return;
     }
     if (!/^[\w\-\/]+\.(mp4|webm)$/i.test(src)) return;
@@ -270,6 +282,75 @@
     box.hidden = true; box.innerHTML = '';
   }
 
+  let lastQuestion = '';
+  let sendingQuestion = false;
+  let questionRequestId = null;
+  let questionsRevision = 0;
+  async function refreshQuestionsAccess() {
+    const button = panel?.querySelector('[data-wkp="questions"]');
+    if (!button) return;
+    button.hidden = true;
+    try { button.hidden = !(await window.WorkiDudas.isAdmin()); } catch {}
+  }
+  async function sendQuestion() {
+    if (sendingQuestion || !lastQuestion) return;
+    const question = lastQuestion;
+    sendingQuestion = true;
+    const button = panel.querySelector('[data-wkp="send-question"]');
+    if (button) button.disabled = true;
+    try {
+      await window.WorkiDudas.submit(question, questionRequestId);
+      lastQuestion = '';
+      say('Tu duda se ha enviado al equipo de tutoriales. ¡Gracias por ayudarnos a mejorar!', 'feliz', 'wkp-hop');
+      clearResults();
+    } catch (e) {
+      say(W.escapeHtml(e.message || 'No se pudo enviar la duda. Puedes volver a intentarlo.'), 'piensa', 'wkp-hop');
+      if (button) button.disabled = false;
+    } finally { sendingQuestion = false; }
+  }
+  async function renderQuestions() {
+    const seq = ++questionsRevision;
+    const list = panel.querySelector('.wkp-question-list');
+    const filter = panel.querySelector('.wkp-question-filter').value;
+    list.textContent = 'Cargando dudas…';
+    try {
+      if (!(await window.WorkiDudas.isAdmin())) throw new Error('No tienes permiso para consultar las dudas.');
+      const rows = await window.WorkiDudas.list();
+      if (seq !== questionsRevision) return;
+      const grouped = new Map();
+      for (const row of rows) {
+        const key = W.norm(row.question).trim().replace(/\s+/g,' ');
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(row);
+      }
+      const groups = [...grouped.values()].sort((a,b) => b.length-a.length);
+      list.replaceChildren();
+      for (const group of groups) {
+        const visible = group.filter(r => filter === 'all' || r.status === filter);
+        if (!visible.length) continue;
+        const card = document.createElement('article');
+        card.className = 'wkp-question-card';
+        const title = document.createElement('strong'); title.textContent = group[0].question;
+        const meta = document.createElement('small'); meta.textContent = group.length + ' consulta(s) · ' + new Date(group[0].created_at).toLocaleDateString('es-ES');
+        const status = document.createElement('select'); status.setAttribute('aria-label','Estado de la duda');
+        const allSame = group.every(r => r.status === group[0].status);
+        if (!allSame) { const opt = new Option('Estados distintos',''); opt.disabled=true; status.add(opt); }
+        for (const [v,l] of [['pendiente','Pendiente'],['en_desarrollo','En desarrollo'],['resuelta','Resuelta']]) status.add(new Option(l,v));
+        status.value=allSame?group[0].status:'';
+        status.addEventListener('change',async()=>{
+          status.disabled=true;
+          try { await window.WorkiDudas.setStatus(group.map(r=>r.id),status.value); await renderQuestions(); }
+          catch(e){ status.disabled=false; status.value=allSame?group[0].status:''; say(W.escapeHtml(e.message||'No se pudo actualizar.'),'piensa','wk-point'); }
+        });
+        card.append(title,meta,status); list.append(card);
+      }
+      if (!list.children.length) list.textContent='No hay dudas en este estado.';
+    } catch(e) { if(seq===questionsRevision) list.textContent=e.message||'No se pudieron cargar las dudas.'; }
+  }
+  async function openQuestions() {
+    if (!(await window.WorkiDudas.isAdmin().catch(()=>false))) return;
+    current=null; showView('questions'); say('Aquí podéis revisar las preguntas que aún no tienen tutorial.','explica','wk-point'); await renderQuestions();
+  }
   async function ask() {
     const q = panel.querySelector('#wkpAsk').value.trim();
     if (!q) return;
@@ -278,8 +359,10 @@
     progress = p;
     const box = panel.querySelector('.wkp-results');
     if (!found.length) {
-      box.hidden = true;
-      say('Hmm… todavía no tengo una lección sobre eso. Prueba con palabras como <strong>firma</strong>, <strong>plantilla</strong>, <strong>juntar</strong>, <strong>separar</strong> o <strong>vacaciones</strong>.' + announce(unlocked), 'piensa', 'wkp-hop');
+      lastQuestion=q.slice(0,500); questionRequestId=crypto.randomUUID();
+      box.hidden=false;
+      box.innerHTML='<button type="button" class="wkp-btn wkp-btn-sec wkp-full" data-wkp="send-question">Enviar duda al equipo de tutoriales</button>';
+      say('Hmm… todavía no tengo una lección sobre eso. Si quieres, envía tu duda al equipo de tutoriales. No incluyas datos personales ni confidenciales.' + announce(unlocked), 'piensa', 'wkp-hop');
       return;
     }
     box.hidden = false;
@@ -291,7 +374,7 @@
   /* ---------- campeonato, estadísticas y logros ---------- */
   const M = () => window.WorkiMonedas;
   const TROPHY_EVERY = window.WorkiMonedas?.TROPHY_EVERY || 50;
-  let champ = { tab: 'ranking', data: null, error: null, local: null };
+  let champ = { tab: championshipEnabled() ? 'ranking' : 'stats', data: null, error: null, local: null };
   const trophies = n => Math.floor((Number(n) || 0) / TROPHY_EVERY);
   const fmt = n => Number(n || 0).toLocaleString('es-ES');
   const coinImg = size => `<img src="worki-moneda.png" alt="" width="${size}" height="${size}">`;
@@ -299,7 +382,9 @@
   async function loadChampionship() {
     champ.error = null; champ.data = null;
     try { champ.local = await M()?.localStats(); } catch (e) { champ.local = null; }
-    try { await M()?.flush(); champ.data = await M()?.ranking(); } catch (e) { champ.error = e?.reason || 'offline'; }
+    if (championshipEnabled()) {
+      try { await M()?.flush(); champ.data = await M()?.ranking(); } catch (e) { champ.error = e?.reason || 'offline'; }
+    }
     updateCoinBadge();
   }
 
@@ -318,15 +403,17 @@
   async function renderBadges(tab) {
     current = null;
     showView('badges');
-    champ.tab = tab || champ.tab || 'ranking';
+    champ.tab = tab || champ.tab || 'stats';
+    if (!championshipEnabled() && champ.tab === 'ranking') champ.tab = 'stats';
     renderTabs();
     panel.querySelector('.wkp-ranking').innerHTML = '<li class="wkp-rank-empty">Cargando el campeonato…</li>';
-    say(W.rich('¡Te doy la bienvenida al campeonato! Cada PDF bien generado te da una **moneda W** y cada 50, un **trofeo** 🏆.'), 'feliz', 'wkp-hop');
+    say(W.rich(championshipEnabled() ? '¡Te doy la bienvenida al campeonato! Cada PDF bien generado te da una **moneda W** y cada 50, un **trofeo** 🏆.' : 'Aquí tienes tus **monedas W**, estadísticas personales y logros.'), 'feliz', 'wkp-hop');
     await loadChampionship();
     renderTabs();
   }
 
   function renderTabs() {
+    if (!championshipEnabled() && champ.tab === 'ranking') champ.tab = 'stats';
     panel.querySelectorAll('.wkp-tab').forEach(b => {
       const on = b.dataset.tab === champ.tab;
       b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on));
@@ -338,6 +425,7 @@
   }
 
   function renderRanking() {
+    if (!championshipEnabled()) return;
     const list = panel.querySelector('.wkp-ranking');
     if (champ.error) {
       const msg = {
@@ -396,7 +484,7 @@
       card('✅', rate === null ? '—' : `${rate} %`, 'sin incidencias') +
       card('✍️', fmt(s.sin_firma), 'sin firma guardada') +
       card('⚠️', fmt(s.errores), 'con error') +
-      `<p class="wkp-rank-note">${mine ? 'Datos del campeonato del equipo.' : 'Datos de este navegador (el campeonato del equipo aún no está disponible).'}</p>`;
+      `<p class="wkp-rank-note">${mine ? 'Datos del campeonato del equipo.' : 'Estadísticas personales de este navegador.'}</p>`;
   }
 
   function renderLogros() {
@@ -521,7 +609,10 @@
       if (current?.parent && el.closest('.wkp-view[data-view="lesson"]')) openLesson(current.parent);
       else { renderHome(); say(pick(GREETINGS), 'explica', 'wkp-hop'); }
     }
-    else if (what === 'badges') renderBadges('ranking');
+    else if (what === 'questions') void openQuestions();
+    else if (what === 'refresh-questions') void renderQuestions();
+    else if (what === 'send-question') void sendQuestion();
+    else if (what === 'badges') renderBadges(championshipEnabled() ? 'ranking' : 'stats');
     else if (what === 'tab') { champ.tab = el.dataset.tab; renderTabs(); }
     else if (what === 'avatar') { suggest(); tipHat(); }
     else if (what === 'open') openLesson(el.dataset.id);
@@ -552,6 +643,7 @@
     panel.hidden = false;
     $('btnWorki')?.setAttribute('aria-expanded', 'true');
     void loadChampionship();
+    void refreshQuestionsAccess();
     panel.querySelector('#wkpAsk').focus();
   }
 

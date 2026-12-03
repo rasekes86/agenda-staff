@@ -214,7 +214,7 @@
         { t: 'Selecciona una fotografía. Se procesa en tu equipo, no se sube a ningún sitio.', sel: '#whiteBgDropzone', ui: [['dark', '🖼 Selecciona una fotografía']] },
         { t: 'Mueve la **Sensibilidad** hasta que el fondo quede blanco sin borrar el contenido.', sel: '#whiteBgSensitivity', ui: [['dark', 'Sensibilidad ━━●━━']] },
         { t: 'Pulsa **Descargar fotografía**.', sel: '#btnDownloadWhiteBg', ui: [['pri', 'Descargar fotografía']] },
-        { t: '¿Quieres recortar solo a la persona o el objeto? Pulsa **Quitar fondo con IA · ClearCut** y descárgalo con fondo transparente o blanco. Todo se procesa en tu navegador.', sel: '#btnOpenAICutout', ui: [['pri', 'Quitar fondo con IA · ClearCut']] }
+        { t: '¿Quieres recortar solo a la persona o el objeto? Pulsa **Quitar fondo con IA · ClearCut** para procesarlo en el propio editor. Elige fondo transparente o blanco y descarga o inserta el resultado. Todo se procesa en tu navegador.', sel: '#btnOpenAICutout', ui: [['pri', 'Quitar fondo con IA · ClearCut']] }
       ],
       tip: 'Las fotos con buena luz y el documento centrado salen mucho mejor. Para fotos con fondos complicados, prueba ClearCut.',
       action: { label: 'Abrir Fondo blanco', type: 'editor' }
@@ -283,9 +283,15 @@
     // Vídeos en Google Drive (carpeta Agenda Staff › Tutoriales, solo cuentas de Workout).
     'crear-plantilla': [
       { label: '¿Cómo hacer una plantilla?', src: 'https://drive.google.com/file/d/1UR3HPezN2IzCpxbt57gvtHkywe21pHbV/view' },
-      { label: 'Manual: una por trabajador', src: 'https://drive.google.com/file/d/1AVQBeFxIqSiCz5q0xMk2jGNKiyEsryfB/view' },
-      { label: 'Múltiple', src: 'https://drive.google.com/file/d/1ZRDpwc8QCqxSicjkIWnGSCJolxBkitlO/view' },
-      { label: 'Colectiva', src: 'https://drive.google.com/file/d/1kr-08B5G1teRYOOmE_xh9QE_Sf8PG-OB/view' },
+      { label: '¿Cómo rellenar un documento a mano?', src: 'https://drive.google.com/file/d/1AVQBeFxIqSiCz5q0xMk2jGNKiyEsryfB/view' },
+      { label: '¿Cómo rellenar una plantilla individual?', src: 'https://drive.google.com/file/d/1ZRDpwc8QCqxSicjkIWnGSCJolxBkitlO/view' },
+      { label: '¿Cómo rellenar una plantilla colectiva?', src: 'https://drive.google.com/file/d/1kr-08B5G1teRYOOmE_xh9QE_Sf8PG-OB/view' },
+      { label: 'Infografía rápida', src: 'https://drive.google.com/file/d/1sYMyx4ZIbtkRUOJOkZJuYXgy6MCInBD5/view', kind: 'doc' },
+      { label: 'Tutorial completo del editor PDF', src: 'https://drive.google.com/file/d/1BhJNo-Dp_YbhTxWI_j6OaOrS67n3zI-X/view', kind: 'doc' }
+    ],
+    'editar': [
+      { label: '¿Cómo rellenar un documento a mano?', src: 'https://drive.google.com/file/d/1AVQBeFxIqSiCz5q0xMk2jGNKiyEsryfB/view' },
+      { label: 'Tutorial completo del editor PDF', src: 'https://drive.google.com/file/d/1BhJNo-Dp_YbhTxWI_j6OaOrS67n3zI-X/view', kind: 'doc' },
       { label: 'Infografía rápida', src: 'https://drive.google.com/file/d/1sYMyx4ZIbtkRUOJOkZJuYXgy6MCInBD5/view', kind: 'doc' }
     ]
   };

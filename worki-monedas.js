@@ -11,6 +11,7 @@
   const PENDING_KEY = 'workiMonedasPendientes';
   const LOCAL_KEY = 'workiMonedasLocal';
   const COIN_SRC = 'worki-moneda.png';
+  const CHAMPIONSHIP_ENABLED = false; // Activar solo tras validar el sistema de recompensas en servidor.
   const TROPHY_EVERY = 50; // cada 50 monedas (PDF bien generados) = 1 trofeo
 
   const supaUrl = () => (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : 'https://iugutcsukxkxlgpkmzxt.supabase.co');
@@ -45,12 +46,14 @@
   }
 
   async function post(row, token) {
+    if (!CHAMPIONSHIP_ENABLED) return false;
     const res = await fetch(`${supaUrl()}/rest/v1/worki_monedas`, { method: 'POST', headers: headers(token, true), body: JSON.stringify(row) });
     return res.ok;
   }
 
   /* Envía lo que quedó pendiente (sin conexión, sesión caducada o tabla sin crear). */
   async function flush() {
+    if (!CHAMPIONSHIP_ENABLED) return;
     const { [PENDING_KEY]: pending } = await get(PENDING_KEY);
     if (!Array.isArray(pending) || !pending.length) return;
     const { token, user } = await auth();
@@ -92,6 +95,8 @@
     const newTrophies = Math.floor(after / TROPHY_EVERY) - Math.floor((after - coins) / TROPHY_EVERY);
     if (newTrophies > 0) setTimeout(() => celebrateTrophy(Math.floor(after / TROPHY_EVERY)), 2300);
 
+    // Durante la pausa solo se registran estadísticas locales, no nuevas recompensas competitivas.
+    if (!CHAMPIONSHIP_ENABLED) return coins;
     let sent = false;
     if (token && row.user_id) { try { sent = await post(row, token); } catch (e) { sent = false; } }
     if (!sent) {
@@ -105,6 +110,7 @@
 
   /* Ranking del equipo. Devuelve { rows, me } o lanza { reason: 'login'|'setup'|'offline' }. */
   async function ranking() {
+    if (!CHAMPIONSHIP_ENABLED) throw { reason: 'disabled' };
     const { token, user } = await auth();
     if (!token) throw { reason: 'login' };
     let res;
@@ -166,6 +172,6 @@
     setTimeout(() => layer.remove(), 3600);
   }
 
-  window.WorkiMonedas = { add, flush, ranking, localStats, celebrate, celebrateTrophy, COIN_SRC, TROPHY_EVERY };
+  window.WorkiMonedas = { add, flush, ranking, localStats, celebrate, celebrateTrophy, COIN_SRC, TROPHY_EVERY, CHAMPIONSHIP_ENABLED };
   setTimeout(() => { void flush(); }, 1500);
 })();
