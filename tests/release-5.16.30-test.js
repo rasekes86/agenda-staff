@@ -67,3 +67,9 @@ assert.ok(read('sidepanel.css').includes('.main-screen > .header > button.btn-ad
 const prof=read('worki-profesor.js');
 assert.ok(prof.includes("¡WOW, eres muy crack! 🎉")&&prof.includes("data-wkp=\"diploma-show\"")&&prof.includes('let diplomaOpen = false;'));
 console.log('Notas Staff, diploma escondido y botón Añadir verified');
+
+const bg=read('background.js');
+assert.ok(JSON.parse(read('manifest.json')).permissions.includes('alarms'));
+assert.ok(bg.includes("NOTAS_STAFF_HOUR = 18")&&bg.includes("NOTAS_STAFF_MINUTE = 30")&&bg.includes('chrome.alarms.onAlarm.addListener'));
+assert.ok(bg.includes('maybeShowNotasStaffReminder')&&panel.includes("NOTAS_STAFF_REMINDER"));
+console.log('Notas Staff 18:30 reminder verified');
