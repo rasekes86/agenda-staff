@@ -1,6 +1,6 @@
-// Cuenta exacta pendiente de confirmación. Vacío = acceso denegado a todos.
+// Cuenta confirmada. Mantener assetsReady en false hasta incorporar los sprites.
 globalThis.agendaEvoraPet = Object.freeze({
-  email: '',
+  email: 'evora.sanchez@workout-events.com',
   assetsReady: false,
   settingsKey: 'agendaEvoraPetSettings',
   canUse(stored) {
