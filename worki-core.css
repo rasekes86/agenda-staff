@@ -1,0 +1,88 @@
+/* Workí — estilos compartidos: animaciones del personaje, réplicas de botones y guía en pantalla. Prefijos wk- y wkg-. */
+
+/* ---------- personaje ---------- */
+.wk-svg{width:100%;height:100%;display:block;overflow:visible}
+.wk-svg .wk-eyes{transform-box:fill-box;transform-origin:center;animation:wk-blink 4.2s infinite}
+.wk-svg .wk-cap{transform-box:view-box;transform-origin:150px 44px}
+.wk-hat .wk-cap{animation:wk-hat .9s cubic-bezier(.3,.7,.4,1)}
+@keyframes wk-hat{0%,100%{transform:none}30%,62%{transform:translate(6px,-30px) rotate(-14deg)}}
+.wk-svg .wk-tassel{transform-box:fill-box;transform-origin:0 0;animation:wk-tassel 3s ease-in-out infinite}
+.wk-svg .wk-arm-r{transform-box:view-box;transform-origin:255px 120px}
+.wk-svg .wk-arm-l{transform-box:view-box;transform-origin:45px 125px}
+.wk-svg .wk-confetti{animation:wk-confetti 1.4s ease-out both}
+.wk-point .wk-arm-r{animation:wk-point .9s ease-in-out 2}
+.wk-dance .wk-svg{transform-origin:50% 100%;animation:wk-dance 1.6s ease-in-out}
+.wk-dance .wk-arm-l{animation:wk-wave-l .4s ease-in-out 4 alternate}
+.wk-dance .wk-arm-r{animation:wk-wave-r .4s ease-in-out 4 alternate}
+@keyframes wk-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes wk-tassel{0%,100%{transform:rotate(0)}50%{transform:rotate(8deg)}}
+@keyframes wk-point{0%,100%{transform:rotate(0)}40%{transform:rotate(-16deg)}70%{transform:rotate(6deg)}}
+@keyframes wk-dance{0%,100%{transform:none}15%{transform:translateY(-14px) rotate(-6deg)}30%{transform:translateY(0) rotate(0)}45%{transform:translateY(-14px) rotate(6deg)}60%{transform:none}75%{transform:translateY(-8px) scale(1.04,.96)}}
+@keyframes wk-wave-l{from{transform:rotate(0)}to{transform:rotate(18deg)}}
+@keyframes wk-wave-r{from{transform:rotate(0)}to{transform:rotate(-18deg)}}
+@keyframes wk-confetti{0%{transform:translateY(40px);opacity:0}40%{opacity:1}100%{transform:none;opacity:1}}
+
+/* ---------- réplicas de botones ---------- */
+.wk-chip{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:3px 9px;border-radius:6px;font-size:11.5px;font-weight:700;line-height:1.2;white-space:nowrap;border:1px solid transparent;background:#334155;color:#e2e8f0}
+.wk-chip-pri{background:#2563eb;color:#fff}
+.wk-chip-ok{background:#15803d;color:#fff}
+.wk-chip-red{background:#E42320;color:#fff}
+.wk-chip-orange{background:#f59e0b;color:#1b1f3b}
+.wk-chip-purple{background:#6d28d9;color:#fff}
+.wk-chip-dark{background:#1e293b;color:#e2e8f0;border-color:#475569}
+.wk-chip-key{background:#f8fafc;color:#1b1f3b;border-color:#cbd5e1;border-bottom-width:3px;font-family:ui-monospace,Menlo,monospace}
+.wk-chip-field{background:#0f172a;color:#94a3b8;border-color:#3b82f6;font-weight:500;font-family:ui-monospace,Menlo,monospace}
+
+/* ---------- monedas W ---------- */
+.wkm-celebrate{position:fixed;inset:0;z-index:2147483100;pointer-events:none;overflow:hidden}
+.wkm-gain{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;padding:12px 18px;border-radius:999px;background:#1B1F3B;color:#FFD54A;font:800 20px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.4);animation:wkm-gain 2.4s ease-out both}
+.wkm-fly{position:absolute;bottom:-60px;height:auto;animation:wkm-fly 1.8s cubic-bezier(.2,.7,.4,1) both;filter:drop-shadow(0 4px 6px rgba(0,0,0,.3))}
+@keyframes wkm-gain{0%{opacity:0;transform:translate(-50%,-30%) scale(.7)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}20%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%)}}
+@keyframes wkm-fly{0%{transform:translateY(0) rotate(0);opacity:0}15%{opacity:1}70%{transform:translateY(-75vh) rotate(260deg);opacity:1}100%{transform:translateY(-95vh) rotate(360deg);opacity:0}}
+.wkm-trophy{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 30px;border-radius:20px;background:#1B1F3B;border:2px solid #F5B700;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.5);animation:wkm-trophy 3.4s ease-out both}
+.wkm-trophy-icon{font-size:64px;line-height:1;animation:wkm-trophy-bounce .9s ease-out .2s 2}
+.wkm-trophy strong{font-size:22px;color:#FFD54A}
+.wkm-trophy span:last-child{font-size:13px;color:#cbd5e1}
+@keyframes wkm-trophy{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}16%{transform:translate(-50%,-50%) scale(1)}85%{opacity:1}100%{opacity:0}}
+@keyframes wkm-trophy-bounce{40%{transform:translateY(-14px) rotate(-6deg)}70%{transform:translateY(0) rotate(4deg)}}
+.worki-coins-earned{display:flex;align-items:center;gap:10px;margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(245,183,0,.12);border:1px solid rgba(245,183,0,.45);color:#FFD54A;font-weight:800}
+.worki-coins-earned img{width:30px;height:30px}
+
+/* ---------- guía en pantalla ---------- */
+.wkg-root{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+.wkg-root[hidden]{display:none}
+.wkg-spot{position:fixed;border-radius:10px;box-shadow:0 0 0 3px #E42320,0 0 0 9999px rgba(2,6,23,.45);transition:all .25s ease;animation:wkg-pulse 1.6s ease-in-out infinite}
+.wkg-spot[hidden]{display:none}
+.wkg-card{position:fixed;width:min(360px,calc(100vw - 16px));pointer-events:auto;background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:14px;padding:12px;box-shadow:0 16px 40px rgba(0,0,0,.45);transition:top .25s ease,left .25s ease}
+.wkg-top{display:flex;gap:10px;align-items:flex-start}
+.wkg-avatar{flex:none;width:66px;height:54px}
+.wkg-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.wkg-meta{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;color:#94a3b8}
+.wkg-say{margin:0;font-size:13px;line-height:1.45}
+.wkg-chips{display:flex;flex-wrap:wrap;gap:5px}
+.wkg-chips:empty{display:none}
+.wkg-missing{margin:0;font-size:11.5px;color:#fcd34d}
+.wkg-hint{margin:0;font-size:11.5px;font-weight:700;color:#94a3b8}
+.wkg-hint:empty{display:none}
+.wkg-hint.is-action{color:#fca5a5;animation:wkg-blink-hint 1.6s ease-in-out infinite}
+.wkg-dots{display:flex;gap:4px;margin-top:10px}
+.wkg-dots span{flex:1;height:4px;border-radius:999px;background:#334155}
+.wkg-dots span.is-done{background:#22a06b}
+.wkg-dots span.is-now{background:#E42320}
+@keyframes wkg-blink-hint{50%{opacity:.55}}
+.wkg-missing[hidden]{display:none}
+.wkg-nav{display:flex;gap:6px;margin-top:10px}
+.wkg-btn{min-height:36px;border:0;border-radius:8px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;padding:0 12px}
+.wkg-btn[hidden]{display:none}
+.wkg-btn:disabled{opacity:.4;cursor:default}
+.wkg-btn:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+.wkg-ghost{background:transparent;color:#94a3b8;margin-right:auto}
+.wkg-sec{background:#334155;color:#f1f5f9}
+.wkg-pri{background:#E42320;color:#fff}
+.wkg-pri:hover{background:#B0141A}
+@keyframes wkg-pulse{0%,100%{box-shadow:0 0 0 3px #E42320,0 0 0 9999px rgba(2,6,23,.45)}50%{box-shadow:0 0 0 6px rgba(228,35,32,.55),0 0 0 9999px rgba(2,6,23,.45)}}
+
+@media (prefers-reduced-motion:reduce){
+  .wkm-trophy,.wkm-trophy-icon,.wkm-gain,.wkg-hint.is-action,.wk-svg *,.wk-point .wk-arm-r,.wk-dance .wk-svg,.wk-dance .wk-arm-l,.wk-dance .wk-arm-r,.wkg-spot{animation:none!important}
+  .wkg-spot,.wkg-card{transition:none}
+}

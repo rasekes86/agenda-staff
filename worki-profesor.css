@@ -1,0 +1,186 @@
+/* Workí profesor — pestaña propia en el panel lateral. Prefijo wkp- (los estilos compartidos están en worki-core.css). */
+.btn-worki{display:flex;align-items:center;justify-content:center;width:30px;height:28px;border:0;background:transparent;border-radius:6px;cursor:pointer;padding:0}
+.btn-worki-w{display:flex;align-items:center;justify-content:center;width:20px;height:20px;background:#E42320;color:#fff;font-weight:900;font-size:14px;line-height:1;font-family:inherit}
+.btn-worki:hover,.btn-worki:focus-visible,.btn-worki[aria-expanded="true"]{background:var(--bg3);outline:none}
+
+.wkp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wkp-panel{position:fixed;inset:0;z-index:520;display:flex;flex-direction:column;background:var(--bg);color:var(--txt)}
+.wkp-panel[hidden]{display:none}
+.wkp-head{display:flex;align-items:center;gap:4px;padding:10px 12px;border-bottom:1px solid var(--bor);background:var(--bg)}
+.wkp-head h3{flex:1;display:flex;align-items:center;gap:8px;font-size:15px}
+.wkp-w{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;background:#E42320;color:#fff;font-weight:900;font-size:15px}
+.wkp-icon-btn{width:32px;height:32px;border:0;border-radius:7px;background:transparent;color:var(--txt2);font-size:19px;line-height:1;cursor:pointer}
+.wkp-icon-btn:hover,.wkp-icon-btn:focus-visible{background:var(--bg3);color:var(--txt);outline:none}
+.wkp-icon-btn[hidden]{display:none}
+.wkp-body{flex:1;overflow:auto;padding:14px 14px 20px;display:flex;flex-direction:column;gap:14px}
+.wkp-view{display:flex;flex-direction:column;gap:12px}
+.wkp-view[hidden]{display:none}
+
+/* Workí y su bocadillo */
+.wkp-hero{display:flex;align-items:flex-end;gap:10px}
+.wkp-avatar{flex:none;width:112px;height:90px;padding:0;border:0;background:transparent;cursor:pointer;border-radius:12px}
+.wkp-avatar:focus-visible{outline:2px solid var(--pri);outline-offset:3px}
+.wkp-avatar .wk-svg{filter:drop-shadow(0 4px 6px rgba(0,0,0,.2));transform-origin:50% 100%;animation:wkp-idle 3s ease-in-out infinite}
+.wkp-avatar.wkp-hop .wk-svg{animation:wkp-hop .6s ease-out}
+.wkp-bubble{flex:1;background:var(--bg2);border:1px solid var(--bor);border-radius:14px 14px 14px 4px;padding:10px 12px;font-size:13px;line-height:1.4;margin-bottom:24px}
+.wkp-bubble.wkp-pop{animation:wkp-pop .3s ease-out}
+.wkp-unlock{display:block;margin-top:8px;padding:6px 8px;border-radius:8px;background:rgba(245,183,0,.15);color:var(--txt);font-size:12px}
+.wkp-link{border:0;background:#E42320;color:#fff;font:inherit;font-weight:700;font-size:12px;border-radius:999px;padding:4px 10px;margin-left:4px;cursor:pointer}
+.wkp-link:hover,.wkp-link:focus-visible{background:#B0141A;outline:none}
+
+/* Pregúntale a Workí */
+.wkp-ask{display:flex;gap:6px}
+.wkp-ask input{flex:1;min-width:0;min-height:40px;padding:8px 12px;border:1px solid var(--bor);border-radius:10px;background:var(--bg2);color:var(--txt);font:inherit;font-size:13px}
+.wkp-ask input:focus{outline:none;border-color:#E42320;box-shadow:0 0 0 2px rgba(228,35,32,.25)}
+.wkp-ask-btn{width:40px;border:0;border-radius:10px;background:#E42320;color:#fff;font-size:17px;font-weight:700;cursor:pointer}
+.wkp-ask-btn:hover,.wkp-ask-btn:focus-visible{background:#B0141A;outline:none}
+.wkp-results{display:flex;flex-direction:column;gap:6px}
+.wkp-results[hidden]{display:none}
+.wkp-result{display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 12px;border:1px solid #E42320;border-radius:10px;background:rgba(228,35,32,.08);color:var(--txt);font:inherit;font-weight:700;font-size:13px;text-align:left;cursor:pointer}
+.wkp-result span:last-child{margin-left:auto;color:var(--txt2)}
+.wkp-result:hover,.wkp-result:focus-visible{background:rgba(228,35,32,.16);outline:none}
+
+/* lista de lecciones */
+.wkp-progress-home{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--txt2)}
+.wkp-mini-bar{flex:1;height:6px;border-radius:999px;background:var(--bg3);overflow:hidden}
+.wkp-mini-bar span{display:block;height:100%;background:var(--succ);border-radius:999px}
+.wkp-lessons{list-style:none;display:flex;flex-direction:column;gap:8px}
+.wkp-card{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:52px;border:1px solid var(--bor);border-radius:12px;background:var(--bg2);color:var(--txt);text-align:left;font:inherit;cursor:pointer}
+.wkp-card:hover,.wkp-card:focus-visible{border-color:#E42320;outline:none}
+.wkp-card-icon{font-size:18px;width:24px;text-align:center}
+.wkp-card-text{flex:1;display:flex;flex-direction:column;gap:2px}
+.wkp-card-text strong{font-size:13px}
+.wkp-card-text small{font-size:11.5px;color:var(--txt2)}
+.wkp-card-state{font-size:16px;color:var(--txt3);font-weight:700}
+.wkp-card.is-done .wkp-card-state{color:var(--succ)}
+
+/* lección */
+.wkp-lesson-top{display:flex;align-items:center;gap:8px}
+.wkp-lesson-icon{font-size:20px}
+.wkp-lesson-title{font-size:15px}
+.wkp-steps-meta{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;color:var(--txt2)}
+.wkp-bar{flex:1;height:6px;border-radius:999px;background:var(--bg3);overflow:hidden}
+.wkp-bar-fill{height:100%;background:#E42320;border-radius:999px;transition:width .3s ease}
+.wkp-steps{display:flex;flex-direction:column;gap:8px;padding-left:0;list-style:none;counter-reset:wkp}
+.wkp-steps li{counter-increment:wkp;position:relative;display:flex;flex-direction:column;gap:8px;padding:10px 12px 10px 40px;border-radius:10px;border:1px solid var(--bor);background:var(--bg2);font-size:13px;line-height:1.45}
+.wkp-steps li::before{content:counter(wkp);position:absolute;left:10px;top:9px;width:22px;height:22px;border-radius:50%;background:var(--bg3);color:var(--txt2);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.wkp-steps li.is-now{border-color:#E42320;box-shadow:0 0 0 1px #E42320 inset}
+.wkp-steps li.is-now::before{background:#E42320;color:#fff}
+.wkp-steps li.is-past::before{content:'✓';background:var(--succ);color:#fff}
+.wkp-steps li.is-next{opacity:.55}
+.wkp-ui{display:flex;flex-wrap:wrap;gap:5px;padding:8px;border-radius:8px;background:#0f172a;border:1px dashed #475569}
+.wkp-nav{display:flex;gap:8px}
+.wkp-btn{flex:1;min-height:40px;border:0;border-radius:9px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.wkp-btn:disabled{opacity:.45;cursor:default}
+.wkp-btn[hidden]{display:none}
+.wkp-full{flex:none;width:100%}
+.wkp-btn-sec{background:var(--bg3);color:var(--txt)}
+.wkp-btn-pri{background:#E42320;color:#fff}
+.wkp-btn-pri:hover{background:#B0141A}
+.wkp-btn-guide{flex:none;width:100%;background:transparent;color:var(--txt);border:1.5px dashed #E42320}
+.wkp-btn-guide:hover{background:rgba(228,35,32,.08)}
+.wkp-btn-action{flex:none;width:100%;background:var(--pri);color:#fff}
+.wkp-btn-action:hover{background:var(--pri-h)}
+.wkp-btn:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+
+/* logros y diploma */
+.wkp-section-title{font-size:15px}
+.wkp-badges{list-style:none;display:flex;flex-direction:column;gap:8px}
+.wkp-badge{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--bor);background:var(--bg2);opacity:.6}
+.wkp-badge.is-on{opacity:1;border-color:#F5B700;background:rgba(245,183,0,.08)}
+.wkp-badge-icon{font-size:22px;width:28px;text-align:center}
+.wkp-badge span:nth-child(2){display:flex;flex-direction:column;gap:2px}
+.wkp-badge small{font-size:11.5px;color:var(--txt2)}
+.wkp-diploma{border-radius:10px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.wkp-diploma svg{display:block;width:100%;height:auto}
+.wkp-diploma-box{display:flex;flex-direction:column;gap:10px}
+.wkp-diploma-hint{font-size:12.5px;color:var(--txt2);padding:10px 12px;border-radius:10px;border:1px dashed var(--bor)}
+
+@keyframes wkp-idle{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes wkp-hop{0%{transform:none}30%{transform:translateY(-16px) scale(.97,1.04)}60%{transform:translateY(0) scale(1.04,.95)}100%{transform:none}}
+@keyframes wkp-pop{from{transform:scale(.96);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.wkp-avatar .wk-svg,.wkp-avatar.wkp-hop .wk-svg,.wkp-bubble.wkp-pop{animation:none}.wkp-bar-fill{transition:none}}
+.wkp-avatar.wk-dance .wk-svg{animation:wk-dance 1.6s ease-in-out}
+
+/* elegir cómo aprender */
+.wkp-choose{display:flex;flex-direction:column;gap:8px}
+.wkp-choose[hidden],.wkp-written[hidden]{display:none}
+.wkp-written{display:flex;flex-direction:column;gap:12px}
+.wkp-choose-q{font-size:13px;font-weight:700;color:var(--txt2)}
+.wkp-mode{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px;border:1.5px solid var(--bor);border-radius:12px;background:var(--bg2);color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.wkp-mode:hover,.wkp-mode:focus-visible{border-color:#E42320;background:rgba(228,35,32,.06);outline:none}
+.wkp-mode-icon{font-size:24px;width:32px;text-align:center}
+.wkp-mode span:last-child{display:flex;flex-direction:column;gap:3px}
+.wkp-mode strong{font-size:14px}
+.wkp-mode small{font-size:12px;color:var(--txt2);line-height:1.35}
+.wkp-switch{align-self:center;border:0;background:transparent;color:var(--txt2);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:6px}
+.wkp-switch:hover,.wkp-switch:focus-visible{color:var(--txt);outline:none}
+
+/* campeonato */
+.wkp-trophy{display:flex;align-items:center;gap:4px;height:32px;padding:0 9px;border:1px solid rgba(245,183,0,.5);border-radius:999px;background:rgba(245,183,0,.1);color:var(--txt);font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+.wkp-trophy img{width:22px;height:22px}
+.wkp-trophy:hover,.wkp-trophy:focus-visible{background:rgba(245,183,0,.22);outline:none}
+.wkp-tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg2);border:1px solid var(--bor)}
+.wkp-tab{flex:1;min-height:36px;border:0;border-radius:9px;background:transparent;color:var(--txt2);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.wkp-tab.is-on{background:#E42320;color:#fff}
+.wkp-tab:focus-visible,.wkp-period:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.wkp-tabpanel{display:flex;flex-direction:column;gap:10px}
+.wkp-tabpanel[hidden]{display:none}
+.wkp-periods{display:flex;gap:6px}
+.wkp-period{flex:1;min-height:32px;border:1px solid var(--bor);border-radius:999px;background:transparent;color:var(--txt2);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.wkp-period.is-on{border-color:#F5B700;color:var(--txt);background:rgba(245,183,0,.12)}
+.wkp-ranking{list-style:none;display:flex;flex-direction:column;gap:6px;padding:0}
+.wkp-rank{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid var(--bor);background:var(--bg2)}
+.wkp-rank.is-top{border-color:rgba(245,183,0,.5)}
+.wkp-rank.is-me{border-color:#E42320;box-shadow:0 0 0 1px #E42320 inset}
+.wkp-rank-pos{width:26px;text-align:center;font-size:16px;font-weight:800;color:var(--txt2)}
+.wkp-rank-avatar{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--bg3);font-weight:800;font-size:13px}
+.wkp-rank-name{flex:1;min-width:0;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wkp-rank-name em{font-style:normal;font-weight:600;color:var(--txt2)}
+.wkp-rank-coins{display:flex;align-items:center;gap:5px;font-weight:800;color:#F5B700;font-size:14px}
+.wkp-rank-empty{list-style:none;padding:14px;border-radius:12px;border:1px dashed var(--bor);font-size:12.5px;line-height:1.5;color:var(--txt2)}
+.wkp-rank-empty strong{display:inline-flex;align-items:center;gap:4px;margin-top:6px;color:var(--txt)}
+.wkp-rank-note{font-size:11.5px;color:var(--txt3);line-height:1.4}
+.wkp-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.wkp-stat{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--bor);background:var(--bg2)}
+.wkp-stat-icon{font-size:15px}
+.wkp-stat strong{font-size:20px;line-height:1.1}
+.wkp-stat small{font-size:11.5px;color:var(--txt2)}
+.wkp-stat-hero{grid-column:1 / -1;flex-direction:row;align-items:center;gap:12px;border-color:rgba(245,183,0,.5);background:rgba(245,183,0,.08)}
+.wkp-stat-hero strong{font-size:30px;color:#F5B700}
+.wkp-stats .wkp-rank-note{grid-column:1 / -1}
+
+.wkp-rank-trophies{display:inline-flex;align-items:center;gap:2px;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(245,183,0,.14);color:#F5B700;font-size:11px;font-weight:800}
+.wkp-stat-trophy{grid-column:1 / -1;gap:8px;border-color:rgba(245,183,0,.5)}
+.wkp-trophy-row{display:flex;align-items:center;gap:10px}
+.wkp-trophy-icons{font-size:22px;letter-spacing:2px}
+.wkp-bar-gold{background:#F5B700}
+.wkp-stat-trophy .wkp-bar{flex:none;width:100%;height:8px}
+.wkp-group{list-style:none;margin:8px 2px 0;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--txt3)}
+.wkp-group:first-child{margin-top:0}
+.wkp-hero-count{display:flex;align-items:baseline;gap:8px}
+.wkp-hero-count small{font-size:15px;font-weight:700;color:var(--txt)}
+.wkp-mode[hidden],.wkp-video[hidden]{display:none}
+.wkp-mode:disabled{cursor:default}
+.wkp-mode.is-soon{opacity:.6;border-style:dashed}
+.wkp-mode.is-soon:hover{border-color:var(--bor);background:var(--bg2)}
+.wkp-video{display:flex;flex-direction:column;gap:6px}
+.wkp-video video{width:100%;border-radius:10px;background:#000}
+.wkp-video-btns{display:flex;flex-direction:column;gap:8px}
+.wkp-video-btns:empty{display:none}
+.wkp-back-lessons{margin-top:4px}
+.wkp-to-top{margin-top:4px}
+.wkp-parts{display:flex;flex-direction:column;gap:8px}
+.wkp-parts:empty{display:none}
+.wkp-mode .wkp-card-state{margin-left:auto}
+.wkp-mode.is-done .wkp-card-state{color:var(--succ)}
+.wkp-mode-text{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+
+/* botón de la barra: el propio Workí */
+.btn-worki{width:34px;height:30px}
+.btn-worki-icon{display:block;width:28px;height:26px}
+.btn-worki-icon .wk-svg{transform-origin:50% 100%}
+.btn-worki:hover .btn-worki-icon .wk-svg,.btn-worki:focus-visible .btn-worki-icon .wk-svg{animation:wkp-hop .6s ease-out}
+.btn-worki-icon{width:30px;height:28px}
+.wk-mini .wk-cap rect,.wk-mini .wk-cap polygon{stroke:#e2e8f0;stroke-width:7;stroke-linejoin:round;paint-order:stroke}
+.wk-mini ellipse[fill="#1B1F3B"]{stroke:#e2e8f0;stroke-width:5;paint-order:stroke}

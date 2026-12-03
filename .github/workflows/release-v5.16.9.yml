@@ -48,7 +48,7 @@ jobs:
             mascota/content.js mascota/frames.json mascota/sprites \
             pdf-lib.min.js pdf.min.js pdf.worker.min.js \
             screenshot-selector.js shared-utils.js \
-            sidepanel.css sidepanel.html sidepanel.js \
+            sidepanel.css sidepanel.html sidepanel.js worki-core.css worki-core.js worki-guia.js worki-monedas.js worki-moneda.png worki-profesor.css worki-profesor.js \
             signature-crop.css signature-crop.html signature-crop.js \
             signature-vector.js supabase-config.js \
             clearcut/dist clearcut/LICENSE clearcut/AGPL-3.0.txt clearcut/THIRD_PARTY_LICENSES.md clearcut/README.md clearcut/package.json clearcut/package-lock.json clearcut/index.html clearcut/engine.html clearcut/vite.config.js clearcut/scripts clearcut/src clearcut/public
