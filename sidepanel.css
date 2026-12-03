@@ -4922,5 +4922,22 @@ body {
 .main-screen > .header > .btn-add > svg {width:18px;height:18px;}
 @media (min-width:420px){.main-screen > .header{grid-template-columns:76px repeat(8,var(--toolbar-button));justify-content:space-between;}.main-screen > .header > .btn-add{width:76px;gap:4px;padding:0 6px!important;}.main-screen > .header > .btn-add .btn-add-label{display:inline;white-space:nowrap;}.main-screen > .header > .btn-add > svg{width:14px;height:14px;}}
 @media (max-width:280px){.main-screen > .header{grid-template-columns:repeat(5,minmax(0,1fr));row-gap:4px;}.main-screen > .header > .btn-add{grid-column:auto;}}
-.worki-event-tag{display:inline-block;margin-left:6px;padding:2px 5px;border-radius:4px;background:rgba(139,92,246,.13);color:var(--txt);font-size:10px;font-weight:600;}
-.worki-question-event .event-title{overflow-wrap:anywhere;white-space:normal;}
+
+/* Dudas privadas sin fecha, separadas de los eventos. */
+.worki-tasks[hidden]{display:none!important}
+.worki-tasks{flex:0 0 auto;margin:8px 8px 0;border:1px solid var(--bor);border-left:3px solid #8b5cf6;border-radius:var(--rad);background:var(--bg);color:var(--txt);overflow:hidden}
+.worki-tasks summary{display:flex;align-items:center;gap:8px;padding:10px;cursor:pointer;list-style:none;font-size:12px;font-weight:700}
+.worki-tasks summary::-webkit-details-marker{display:none}
+.worki-tasks summary:after{content:'›';font-size:16px;line-height:1;color:var(--txt2);transform:rotate(0deg)}
+.worki-tasks details[open] summary:after{transform:rotate(90deg)}
+.worki-tasks-heading{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+.worki-tasks-dot{width:8px;height:8px;flex:none;border-radius:50%;background:#8b5cf6}
+.worki-tasks-count{color:#8b5cf6;font-variant-numeric:tabular-nums;font-weight:800}
+.worki-tasks-list{max-height:min(220px,32vh);overflow-y:auto;border-top:1px solid var(--bor)}
+.worki-task-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--bor)}
+.worki-task-row:last-child{border-bottom:0}
+.worki-task-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;overflow-wrap:anywhere;line-height:1.4}
+.worki-task-text small{color:var(--txt2);font-size:10px}
+.worki-task-done{flex:0 0 28px;width:28px;height:28px;border:1px solid var(--bor);border-radius:6px;background:var(--bg2);color:var(--txt);font-size:17px;cursor:pointer}
+.worki-task-done:hover{color:#16a34a;border-color:#16a34a}.worki-task-done:disabled{opacity:.5;cursor:default}
+.worki-task-empty{padding:10px;color:var(--txt2);font-size:11px}
