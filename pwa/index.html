@@ -207,6 +207,7 @@ function fmtWhen(iso){const d=new Date(iso),n=new Date(),y=new Date();y.setDate(
   const h=d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
   if(d.toDateString()===n.toDateString())return 'hoy '+h; if(d.toDateString()===y.toDateString())return 'ayer '+h;
   return d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})+' '+h;}
+function blobBase64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=rej;r.readAsDataURL(blob);});}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 
 /* ---------- sesión ---------- */
@@ -320,10 +321,11 @@ function showSignature(sig){
   const share=el('button','btn','Compartir');const dl=el('button','btn btn-ghost','Descargar');const back=el('button','btn btn-ghost','‹ Volver a los resultados');
   share.onclick=async()=>{
     try{const file=new File([await signatureBlob(sig)],signatureFileName(sig),{type:'image/png'});
-      if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],title:'Firma · '+sig.name});else{toast('Este móvil no permite compartir; usa Descargar');}}
+      if(window.AndroidBridge)window.AndroidBridge.shareBase64File(file.name,'image/png',await blobBase64(file));
+      else if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],title:'Firma · '+sig.name});else{toast('Este móvil no permite compartir; usa Descargar');}}
     catch(e){if(e?.name!=='AbortError')toast('No se pudo compartir');}
   };
-  dl.onclick=async()=>{const url=URL.createObjectURL(await signatureBlob(sig));const a=Object.assign(document.createElement('a'),{href:url,download:signatureFileName(sig)});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Firma descargada');};
+  dl.onclick=async()=>{if(window.AndroidBridge){window.AndroidBridge.saveBase64File(signatureFileName(sig),'image/png',await blobBase64(await signatureBlob(sig)));return;}const url=URL.createObjectURL(await signatureBlob(sig));const a=Object.assign(document.createElement('a'),{href:url,download:signatureFileName(sig)});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Firma descargada');};
   back.onclick=()=>{v.hidden=true;$('sigResults').hidden=false;$('sigFeedback').textContent='Pulsa una firma para verla.';};
   const row=el('div','row');row.append(share,dl);share.style.flex=dl.style.flex='1';
   v.append(img,row,back);

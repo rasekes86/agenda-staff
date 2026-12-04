@@ -234,7 +234,7 @@
     const input = h('input'); input.type = 'file'; input.accept = 'application/pdf,.pdf'; input.hidden = true; input.id = 'edFile';
     input.onchange = () => input.files[0] && openFile(input.files[0]);
     label.append(input);
-    box.append(label, h('p', 'hint', 'Abre el documento (por ejemplo, el que te llegó por WhatsApp o correo). Si es una plantilla del equipo, se reconocerá sola y podrás rellenar el personal con sus firmas.'), h('p', 'hint', '💡 Más rápido: en WhatsApp o en el correo, pulsa Compartir sobre el PDF y elige «Agenda Staff».'));
+    box.append(label, h('p', 'hint', 'Abre el documento (por ejemplo, el que te llegó por WhatsApp o correo). Si es una plantilla del equipo, se reconocerá sola y podrás rellenar el personal con sus firmas.'), h('p', 'hint', window.AndroidBridge ? '💡 Más rápido: en el correo o WhatsApp, abre el PDF con «Abrir con… → Agenda Staff».' : '💡 Más rápido: en WhatsApp o en el correo, pulsa Compartir sobre el PDF y elige «Agenda Staff».'));
     root.append(box);
   }
   async function openFile(file) {
@@ -458,8 +458,9 @@
       const file = new File([bytes], name, { type: 'application/pdf' });
       sheet('PDF listo ✅', (box, close) => {
         box.append(h('p', 'hint', name));
-        if (navigator.canShare?.({ files: [file] })) { const s = h('button', 'btn', '📤 Compartir (WhatsApp, correo…)'); s.onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e?.name !== 'AbortError') toast('No se pudo compartir'); } }; box.append(s); }
-        const d = h('button', 'btn btn-ghost', '⬇ Descargar'); d.onclick = () => { const url = URL.createObjectURL(file); const a = Object.assign(document.createElement('a'), { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000); };
+        const bridge = window.AndroidBridge;
+        if (bridge || navigator.canShare?.({ files: [file] })) { const s = h('button', 'btn', '📤 Compartir (WhatsApp, correo…)'); s.onclick = async () => { try { if (bridge) bridge.shareBase64File(name, 'application/pdf', await blobBase64(file)); else await navigator.share({ files: [file], title: name }); } catch (e) { if (e?.name !== 'AbortError') toast('No se pudo compartir'); } }; box.append(s); }
+        const d = h('button', 'btn btn-ghost', '⬇ Descargar'); d.onclick = async () => { if (bridge) { bridge.saveBase64File(name, 'application/pdf', await blobBase64(file)); return; } const url = URL.createObjectURL(file); const a = Object.assign(document.createElement('a'), { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000); };
         const c = h('button', 'btn btn-ghost', 'Seguir editando'); c.onclick = close;
         box.append(d, c);
       });
@@ -469,6 +470,7 @@
 
   // PDF recibido desde el menú "Compartir" de Android (lo guarda el service worker).
   async function takeShared() {
+    if (window.__agendaStaffPdf) { const f = window.__agendaStaffPdf; window.__agendaStaffPdf = null; await openFile(f); return true; }
     if (!('caches' in window)) return false;
     try {
       const cache = await caches.open('agenda-staff-compartido');
@@ -481,6 +483,15 @@
       return true;
     } catch { return false; }
   }
+
+  // PDF recibido desde la app Android ("Abrir con…" o "Compartir").
+  window.AgendaStaffOpenPdf = (b64, name) => {
+    try {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      window.__agendaStaffPdf = new File([bytes], name || 'documento.pdf', { type: 'application/pdf' });
+      if (typeof session !== 'undefined' && session && typeof setTab === 'function') setTab('editor');
+    } catch { toast('No se pudo abrir el PDF'); }
+  };
 
   window.MobileEditor = {
     async show() {
