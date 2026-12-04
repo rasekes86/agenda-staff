@@ -1,0 +1,291 @@
+// Agenda Staff · Respuestas sugeridas (rama de prueba) · desplegable del panel lateral
+// Muestra las propuestas de respuesta para la pestaña abierta (WhatsApp Web, Gmail o Chatwoot)
+// dentro del panel de Agenda Staff, así no tapa la página ni el cuadro de escritura.
+// La página la lee respuestas-ia.js; aquí solo se proponen textos. Nada se envía solo.
+(() => {
+  const N = globalThis.RespuestasNucleo;
+  const raiz = document.getElementById('respuestasIA');
+  if (!N || !raiz || !globalThis.chrome?.tabs) return;
+  const { esc, limpio, primero, leer, guardar, claveFicha, estiloVacio, plantillas, prepararFrase, sumarFrase, cosechar, importarTexto, peticionIA, sinMarcas, CUERPOS, ESQUEMA, SISTEMA, NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES } = N;
+  const SITIOS = [['whatsapp', /^https:\/\/web\.whatsapp\.com\//], ['gmail', /^https:\/\/mail\.google\.com\//], ['chatwoot', /^https:\/\/chatwoot\.workout-events\.net\//]];
+  const canalDe = url => (SITIOS.find(([, re]) => re.test(url || '')) || [])[0] || null;
+
+  const caja = raiz.querySelector('.ria-cuerpo');
+  const root = caja.attachShadow({ mode: 'open' });
+  root.innerHTML = `<style>
+  :host{display:block;color:var(--txt,#1e293b);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  *{box-sizing:border-box}[hidden]{display:none!important}
+  .b{display:flex;flex-direction:column;gap:10px;padding:10px;border-top:1px solid var(--bor,#e2e8f0)}
+  h3{font-size:11px;margin:0 0 5px;color:var(--txt2,#64748b);font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+  .box{background:var(--bg2,#f8fafc);border:1px solid var(--bor,#e2e8f0);border-radius:8px;padding:9px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(59,130,246,.15);color:#3b82f6}.chip.v{background:rgba(16,185,129,.15);color:#10b981}
+  button,input,select,textarea{font:inherit;color:inherit}
+  .btn{border:1px solid var(--bor,#e2e8f0);background:var(--bg,#fff);border-radius:7px;padding:6px 10px;min-height:32px;font-size:12px;font-weight:600;cursor:pointer}
+  .btn:hover{border-color:#3b82f6}.btn.pr{background:#3b82f6;border-color:#3b82f6;color:#fff}.btn.pr:hover{background:#2563eb}.btn:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .sg{margin-bottom:8px}.sg p{margin:0 0 8px;white-space:pre-wrap;word-break:break-word}.lab{font-size:11px;font-weight:700;color:var(--txt2,#64748b);margin-bottom:3px}
+  .n{font-size:11px;color:var(--txt2,#64748b);margin:0}
+  p{margin:0}ul{margin:0;padding-left:18px}li{margin:2px 0}
+  .dat{list-style:none;padding:0}.dat li{display:flex;gap:8px;align-items:center}.dat span{color:var(--txt2,#64748b);min-width:7em}
+  input[type=text],textarea,select{width:100%;font-size:13px;border:1px solid var(--bor,#e2e8f0);border-radius:7px;padding:6px 8px;background:var(--bg,#fff)}
+  textarea{resize:vertical;min-height:54px}
+  details summary{cursor:pointer;font-size:12px;color:var(--txt2,#64748b)}
+  .err{background:rgba(245,158,11,.15);color:#b45309;border-radius:7px;padding:7px 9px;font-size:12px}
+  @media (prefers-color-scheme: dark){.err{color:#fcd34d}}
+  .ia{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--txt2,#64748b)}.ia .dot{width:7px;height:7px;border-radius:50%;background:#94a3b8;flex:none}.ia.on .dot{background:#10b981}.ia span{flex:1}
+  .sk{height:52px;border-radius:8px;margin-bottom:8px;background:linear-gradient(90deg,var(--bg2,#e2e8f0),var(--bor,#fff),var(--bg2,#e2e8f0));background-size:200% 100%;animation:sk 1.2s linear infinite}@keyframes sk{to{background-position:-200% 0}}
+  .t{position:sticky;bottom:6px;margin:0 10px 8px;background:#0f172a;color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+  button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #93c5fd;outline-offset:1px}
+  @media(prefers-reduced-motion:reduce){.sk{animation:none}}
+  </style>
+  <div class="b">
+   <div id="conv"></div>
+   <div class="row"><button class="btn pr" id="proponer">Proponer respuestas</button><span class="n">Lee solo la conversación abierta.</span></div>
+   <div class="ia" id="ia"><i class="dot"></i><span id="iaTxt">Comprobando la IA de Chrome…</span><button class="btn" id="iaActivar" hidden>Activar</button></div>
+   <div id="res"></div>
+   <div id="ficha"></div>
+   <div id="estilo"></div>
+   <p class="n"><button class="btn" id="diag" style="min-height:26px;padding:2px 8px;font-size:11px">Copiar diagnóstico</button> si algo no se lee bien (sin mensajes ni nombres).</p>
+   <p class="n">Prueba gratuita. La ficha, tu estilo y las frases se guardan solo en este navegador. Nada se envía sin que tú lo pulses.</p>
+  </div>
+  <div class="t" id="toast" hidden></div>`;
+  const $ = id => root.getElementById(id);
+  const detalles = raiz.querySelector('details');
+  const etiquetaCanal = raiz.querySelector('.ria-canal');
+
+  let pestana = null, fija = null, canal = null, lectura = null, ultimo = null, firma = '';
+  function aviso(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(aviso.h); aviso.h = setTimeout(() => e.hidden = true, 3500); }
+
+  // ---------- IA gratuita de Chrome (Gemini Nano), si el ordenador la tiene ----------
+  const IDIOMA = { expectedInputs: [{ type: 'text', languages: ['es'] }], expectedOutputs: [{ type: 'text', languages: ['es'] }] };
+  const TEXTOS_IA = {
+    no: 'Este ordenador no tiene la IA de Chrome: se usan vuestras frases y respuestas tipo.',
+    unavailable: 'Este ordenador no cumple los requisitos de la IA de Chrome: se usan vuestras frases y respuestas tipo.',
+    downloadable: 'IA gratuita de Chrome disponible: se descarga una vez (unos 2 GB).',
+    downloading: 'Descargando la IA de Chrome…',
+    available: 'IA de Chrome activa (gratuita, sin salir del ordenador).'
+  };
+  let estadoIA = 'comprobando';
+  function pintarIA(e, extra) {
+    estadoIA = e;
+    $('iaTxt').textContent = extra || TEXTOS_IA[e] || e;
+    $('iaActivar').hidden = e !== 'downloadable';
+    $('ia').classList.toggle('on', e === 'available');
+  }
+  async function comprobarIA() {
+    if (!('LanguageModel' in self)) return pintarIA('no');
+    try { pintarIA(await LanguageModel.availability(IDIOMA)); } catch (_) { pintarIA('no'); }
+  }
+  const crearIA = (opciones = {}) => LanguageModel.create({ ...IDIOMA, ...opciones, monitor(m) { m.addEventListener('downloadprogress', e => pintarIA('downloading', `Descargando la IA de Chrome… ${Math.round(e.loaded * 100)}%`)); } });
+  async function pedirIA(peticion) {
+    let sesion;
+    try {
+      sesion = await crearIA({ initialPrompts: [{ role: 'system', content: SISTEMA }] });
+      const texto = await Promise.race([sesion.prompt(peticion, { responseConstraint: ESQUEMA }), new Promise((_, no) => setTimeout(() => no(new Error('tiempo')), 60000))]);
+      return JSON.parse(texto);
+    } catch (_) { return null; } finally { sesion?.destroy?.(); }
+  }
+
+  // ---------- pestaña abierta ----------
+  async function hablar(msg) {
+    if (pestana == null) return null;
+    try { return await chrome.tabs.sendMessage(pestana, msg); } catch (_) {}
+    // Pestañas abiertas antes de instalar o actualizar la extensión: se prepara el lector y se reintenta.
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: pestana }, files: ['respuestas-nucleo.js', 'respuestas-ia.js'] });
+      return await chrome.tabs.sendMessage(pestana, msg);
+    } catch (_) { return null; }
+  }
+  async function buscarPestana() {
+    let tab = null;
+    try { tab = fija != null ? await chrome.tabs.get(fija) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]; } catch (_) {}
+    pestana = tab?.id ?? null;
+    canal = canalDe(tab?.url);
+    raiz.hidden = !canal;
+    etiquetaCanal.textContent = canal ? NOMBRES_CANAL[canal] : '';
+    if (!canal) { lectura = null; firma = ''; return; }
+    if (detalles.open) await refrescar();
+  }
+  async function refrescar(forzar) {
+    if (pestana == null || !canal) return;
+    const l = await hablar({ ria: 'leer' });
+    lectura = l;
+    if (!l) { $('conv').innerHTML = `<div class="err">No puedo leer esta pestaña. Recárgala (F5) y vuelve a abrir este desplegable.</div>`; $('res').innerHTML = ''; return; }
+    if (!forzar && l.firma === firma && ultimo) return;
+    firma = l.firma; ultimo = null; $('res').innerHTML = '';
+    pintarConversacion(); pintarFicha(); pintarEstilo();
+    if (l.mensajes.some(m => m.rol === 'candidato')) proponer(true);
+  }
+
+  // ---------- pintar ----------
+  function pintarConversacion() {
+    const { contacto, mensajes, deSeleccion } = lectura;
+    const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
+    $('conv').innerHTML = `<h3>Conversación con ${esc(contacto.nombre || 'este contacto')}</h3><div class="box">${ult
+      ? `<p class="n">${deSeleccion ? 'Texto seleccionado' : 'Último mensaje del candidato'}:</p><p style="margin-top:4px;white-space:pre-wrap">${esc(ult.texto.slice(0, 240))}${ult.texto.length > 240 ? '…' : ''}</p>`
+      : `<p class="n">No encuentro mensajes en pantalla. Abre una conversación${canal === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p><p class="n" style="margin-top:4px">Si la conversación está abierta, pulsa «Copiar diagnóstico» y pégaselo a Claude.</p>`}</div>`;
+  }
+
+  async function pintarFicha() {
+    const c = lectura?.contacto || {}, k = claveFicha(c);
+    if (!k) { $('ficha').innerHTML = ''; return; }
+    const f = (await leer(K_FICHAS, {}))[k] || { notas: [], datos: {} };
+    const datos = Object.entries(f.datos || {});
+    $('ficha').innerHTML = `<h3>Lo que sabéis de ${esc(primero(c.nombre) || 'este contacto')}</h3><div class="box">
+     ${f.notas?.length || datos.length ? `<ul>${datos.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}${(f.notas || []).map((n, i) => `<li>${esc(n.t)} <button class="btn" style="min-height:22px;padding:0 6px" data-borrar="${i}" aria-label="Borrar nota">×</button></li>`).join('')}</ul>` : '<p class="n">Sin ficha todavía. Apunta lo que sepáis (eventos, avisos, preferencias).</p>'}
+     <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="nota" placeholder="Ej.: Prefiere que la llamen por la tarde" maxlength="200"><button class="btn" id="addNota">Añadir</button></div>
+     <p class="n" style="margin-top:6px">No guardes DNI, cuentas ni datos de salud.</p></div>`;
+  }
+
+  async function pintarEstilo() {
+    const e = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
+    const { user } = await chrome.storage.local.get('user').catch(() => ({}));
+    const abierto = $('estilo').querySelector('#estiloDet')?.open ? 'open' : '';
+    const frasesAbierto = $('estilo').querySelector('#frasesDet')?.open ? 'open' : '';
+    const frases = await leer(K_FRASES, {});
+    const nFrases = Object.values(frases).reduce((a, l) => a + l.length, 0);
+    const resumenFrases = Object.entries(frases).filter(([, l]) => l.length).map(([k, l]) => `<span class="chip v">${esc((CUERPOS[k] || ['General'])[0])}: ${l.length}</span>`).join('');
+    $('estilo').innerHTML = `<details id="estiloDet" ${abierto}><summary><b>Cómo hablo</b> · ${esc(user?.name || 'tu estilo')}${e.aprendido.length ? ` · ${e.aprendido.length} cosas aprendidas` : ''}</summary><div class="box" style="margin-top:6px">
+     <p class="n" style="margin-bottom:6px">El saludo, la despedida y los emojis se aplican a las respuestas tipo; las instrucciones las usa la IA de Chrome.</p>
+     <label class="n" style="display:block">Saludo<input type="text" id="eSal" value="${esc(e.saludo)}" placeholder="Ej.: ¡Hola, {nombre}! o Buenos días, {nombre}." maxlength="60"></label>
+     <label class="n" style="display:block;margin-top:6px">Despedida<input type="text" id="eDesp" value="${esc(e.despedida)}" placeholder="Ej.: Un abrazo 😊" maxlength="80"></label>
+     <div class="row" style="margin-top:6px"><label class="n" style="flex:1">Emojis<select id="eEmo"><option value="">Como en mis mensajes</option><option value="si" ${e.emojis === true ? 'selected' : ''}>Sí</option><option value="no" ${e.emojis === false ? 'selected' : ''}>No</option></select></label>
+     <label class="n" style="display:flex;gap:6px;align-items:center;margin-top:14px"><input type="checkbox" id="eBreve" ${e.breve ? 'checked' : ''}> Muy breve</label></div>
+     <label class="n" style="display:block;margin-top:6px">Instrucciones de cómo hablo<textarea id="eNotas" maxlength="400" placeholder="Ej.: Tuteo siempre, cercana, frases cortas. Nunca digo «estimado».">${esc(e.notas)}</textarea></label>
+     ${e.aprendido.length ? `<p class="n" style="margin-top:6px">Aprendido de tus retoques:</p><div class="chips">${e.aprendido.map(a => `<span class="chip v">${esc(a)}</span>`).join('')}</div>` : ''}
+     <div class="row" style="margin-top:8px"><button class="btn pr" id="eGuardar">Guardar</button><button class="btn" id="eOlvidar">Olvidar lo aprendido</button></div></div></details>
+     <details id="frasesDet" ${frasesAbierto} style="margin-top:8px"><summary><b>Frases del equipo</b> · ${nFrases} guardadas</summary><div class="box" style="margin-top:6px">
+     <p class="n" style="margin-bottom:6px">Las propuestas usan primero lo que el equipo ya responde. Se aprenden solas al leer conversaciones y al enviar. También puedes pegar vuestras respuestas habituales: una por bloque, separadas por una línea en blanco. Un título como «Baja:» o «Documentos:» indica para qué son.</p>
+     <textarea id="fPegar" maxlength="20000" placeholder="Documentos:&#10;&#10;Hola {nombre}! Para darte de alta necesito foto del DNI por las dos caras...&#10;&#10;Baja:&#10;&#10;No te preocupes, cuídate mucho 💪"></textarea>
+     ${resumenFrases ? `<div class="chips" style="margin-top:6px">${resumenFrases}</div>` : ''}
+     <div class="row" style="margin-top:8px"><button class="btn pr" id="fImportar">Añadir frases</button><button class="btn" id="fOlvidar">Borrar frases</button></div></div></details>`;
+  }
+
+  function pintarPropuestas(r, error) {
+    $('res').innerHTML = (error ? `<div class="err">${esc(error)}</div>` : '') + (r ? `
+     <div><div class="chips" style="margin-bottom:6px"><span class="chip">${esc(r.tipo || 'Propuestas')}</span><span class="n">${r.ia ? 'Propuesto por la IA de Chrome' : r.fija ? 'Respuesta habitual del equipo' : r.propias ? 'Con vuestras frases' : 'Respuestas tipo'}</span></div>${r.resumen ? `<p style="margin:0 0 8px">${esc(r.resumen)}</p>` : ''}
+     ${(r.respuestas || []).map((x, i) => `<div class="box sg"><div class="lab">${esc(x.etiqueta)}</div><p>${esc(sinMarcas(x.texto))}</p><div class="row"><button class="btn pr" data-usar="${i}">Usar esta</button><button class="btn" data-copiar="${i}">Copiar</button></div></div>`).join('')}
+     ${r.datos?.length ? `<h3 style="margin-top:4px">Datos detectados</h3><div class="box"><ul class="dat">${r.datos.map((d, i) => `<li><input type="checkbox" id="d${i}" checked><label for="d${i}" style="display:flex;gap:8px"><span>${esc(d.campo)}</span><b>${esc(d.valor)}</b></label></li>`).join('')}</ul><button class="btn" id="guardarDatos" style="margin-top:6px">Guardar en la ficha</button></div>` : ''}
+     </div>` : '');
+  }
+
+  // ---------- proponer ----------
+  async function proponer(automatico) {
+    if (!automatico || !lectura) { const l = await hablar({ ria: 'leer' }); if (l) { lectura = l; firma = l.firma; } }
+    if (!lectura) return pintarPropuestas(null, 'No puedo leer esta pestaña. Recárgala (F5).');
+    pintarConversacion();
+    const { contacto, mensajes } = lectura;
+    const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
+    if (!ult) return pintarPropuestas(null, 'No encuentro ningún mensaje del candidato. Abre la conversación o selecciona su texto y vuelve a pulsar.');
+    const nombre = primero(contacto.nombre);
+    const k = claveFicha(contacto);
+    const ficha = (await leer(K_FICHAS, {}))[k] || {};
+    const estilo = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
+    const { user } = await chrome.storage.local.get('user').catch(() => ({}));
+    await cosechar(mensajes, contacto.nombre);
+    const frases = await leer(K_FRASES, {});
+    const yaDicho = prepararFrase([...mensajes].reverse().find(m => m.rol === 'equipo')?.texto || '', contacto.nombre);
+    const base = plantillas(ult.texto, nombre, estilo, ficha, frases, yaDicho, canal);
+    let r = null, nota = '';
+    // La respuesta habitual a las autocandidaturas por correo va tal cual, sin IA.
+    if (estadoIA === 'available' && !base.fija) {
+      $('proponer').disabled = true;
+      $('res').innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div>';
+      const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, frases[base.clave] || [], canal));
+      const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
+        .map(x => ({ etiqueta: String(x.etiqueta || 'Propuesta').slice(0, 40), texto: String(x.texto).slice(0, 1200) }));
+      if (lista.length) r = { tipo: String(v.tipo || 'Propuestas').slice(0, 40), clave: base.clave, resumen: String(v.resumen || '').slice(0, 240), respuestas: lista, ia: true,
+        datos: (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && !/dni|tel|iban|cuenta/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) })) };
+      else nota = 'La IA de Chrome no respondió esta vez; te dejo vuestras frases y respuestas tipo.';
+      $('proponer').disabled = false;
+    }
+    ultimo = { clave: k, contacto, propuestas: r || base, nombre };
+    pintarPropuestas(ultimo.propuestas, nota);
+  }
+
+  async function copiar(texto) {
+    try { await navigator.clipboard.writeText(texto); return true; } catch (_) {}
+    const t = document.createElement('textarea'); t.value = texto; document.body.appendChild(t); t.select();
+    const ok = document.execCommand('copy'); t.remove(); return ok;
+  }
+
+  root.addEventListener('click', async ev => {
+    const t = ev.target.closest('button');
+    if (!t) return;
+    if (t.id === 'proponer') return proponer(false);
+    if (t.id === 'iaActivar') { try { pintarIA('downloading'); const s = await crearIA(); s.destroy(); pintarIA('available'); } catch (_) { await comprobarIA(); } return; }
+    if (t.id === 'diag') { const d = await hablar({ ria: 'diagnostico' }); aviso(d?.texto && await copiar(d.texto) ? 'Diagnóstico copiado: pégalo en el chat con Claude' : 'No se pudo copiar'); return; }
+    if (t.dataset.usar != null || t.dataset.copiar != null) {
+      const texto = ultimo?.propuestas?.respuestas?.[+(t.dataset.usar ?? t.dataset.copiar)]?.texto;
+      if (!texto) return;
+      const quien = { nombre: ultimo.nombre, nombreCompleto: ultimo.contacto.nombre || '', tipo: ultimo.propuestas.clave || '' };
+      if (t.dataset.usar != null) {
+        const r = await hablar({ ria: 'escribir', texto, ...quien });
+        if (r?.ok) return aviso('Escrito en el cuadro. Revísalo y envíalo tú.');
+        await copiar(sinMarcas(texto));
+        hablar({ ria: 'vigilar', texto, ...quien });
+        return aviso(r?.motivo === 'sin-cuadro' ? `Abre el cuadro de respuesta${canal === 'gmail' ? ' (pulsa Responder)' : ''}. Mientras, lo he copiado.` : 'No he podido escribir en el cuadro: lo he copiado, pégalo con Ctrl+V.');
+      }
+      if (await copiar(sinMarcas(texto))) { aviso('Copiado'); hablar({ ria: 'vigilar', texto, ...quien }); } else aviso('No se pudo copiar');
+      return;
+    }
+    if (t.id === 'guardarDatos' && ultimo?.clave) {
+      const fichas = await leer(K_FICHAS, {});
+      const f = fichas[ultimo.clave] || { nombre: ultimo.contacto.nombre, canal, notas: [], datos: {} };
+      root.querySelectorAll('.dat input:checked').forEach(i => { const d = ultimo.propuestas.datos[+i.id.slice(1)]; if (d) f.datos[d.campo] = d.valor; });
+      f.actualizado = new Date().toISOString();
+      fichas[ultimo.clave] = f;
+      await guardar(K_FICHAS, fichas);
+      aviso('Guardado en la ficha'); pintarFicha();
+      return;
+    }
+    if (t.id === 'addNota' || t.dataset.borrar != null) {
+      const c = lectura?.contacto || {}, k = claveFicha(c);
+      if (!k) return;
+      const fichas = await leer(K_FICHAS, {});
+      const f = fichas[k] || { nombre: c.nombre, canal, notas: [], datos: {} };
+      if (t.id === 'addNota') { const v = limpio($('nota').value); if (!v) return; f.notas.push({ t: v.slice(0, 200), fecha: new Date().toISOString() }); }
+      else f.notas.splice(+t.dataset.borrar, 1);
+      f.actualizado = new Date().toISOString();
+      fichas[k] = f;
+      await guardar(K_FICHAS, fichas);
+      pintarFicha();
+      return;
+    }
+    if (t.id === 'fImportar') {
+      const fr = await leer(K_FRASES, {});
+      const n = importarTexto($('fPegar').value, fr);
+      await guardar(K_FRASES, fr);
+      aviso(n ? `Añadidas ${n} frases. Ya salen en las propuestas.` : 'No he encontrado frases nuevas');
+      return pintarEstilo();
+    }
+    if (t.id === 'fOlvidar') { await guardar(K_FRASES, {}); aviso('Frases borradas'); return pintarEstilo(); }
+    if (t.id === 'eGuardar' || t.id === 'eOlvidar') {
+      const e = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
+      if (t.id === 'eOlvidar') { e.aprendido = []; e.ejemplos = []; e.saludo = ''; }
+      else { e.saludo = limpio($('eSal').value); e.despedida = limpio($('eDesp').value); e.emojis = { si: true, no: false }[$('eEmo').value] ?? null; e.breve = $('eBreve').checked; e.notas = limpio($('eNotas').value); }
+      await guardar(K_ESTILO, e);
+      aviso(t.id === 'eOlvidar' ? 'Olvidado' : 'Guardado: las propuestas ya usan tu estilo');
+      pintarEstilo();
+      if (ultimo) proponer(false);
+    }
+  });
+  root.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'nota') { ev.preventDefault(); $('addNota').click(); } });
+
+  // Al abrir el desplegable, leer la conversación y proponer (es gratis e instantáneo).
+  detalles.addEventListener('toggle', () => { guardar('respuestasIA.desplegado', detalles.open); if (detalles.open) refrescar(true); });
+  chrome.tabs.onActivated.addListener(() => { if (fija == null) buscarPestana(); });
+  chrome.tabs.onUpdated.addListener((id, cambio) => { if (id === pestana || (fija == null && cambio.url)) buscarPestana(); });
+  chrome.windows?.onFocusChanged?.addListener(() => { if (fija == null) buscarPestana(); });
+  chrome.runtime.onMessage.addListener((m, sender) => {
+    if (!m || typeof m.ria !== 'string') return;
+    if (m.ria === 'cambio' && sender.tab?.id === pestana && detalles.open) refrescar();
+    if (m.ria === 'aprendido' && sender.tab?.id === pestana) { if (m.nuevos?.length) aviso('Aprendido de tu retoque: ' + m.nuevos.join(' · ')); pintarEstilo(); }
+    if (m.ria === 'abrir') { detalles.open = true; raiz.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  });
+
+  comprobarIA();
+  leer('respuestasIA.desplegado', true).then(si => { detalles.open = !!si; buscarPestana(); });
+  // Para pruebas: fijar la pestaña que se lee.
+  globalThis.RespuestasPanel = { fijarPestana(id) { fija = id; return buscarPestana(); } };
+})();

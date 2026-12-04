@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AGENDA STAFF",
-  "version": "5.16.31",
-  "version_name": "5.16.31 · prueba respuestas (gratis)",
+  "version": "5.16.32",
+  "version_name": "5.16.32 · prueba respuestas (gratis)",
   "description": "Agenda colaborativa con autenticación, notificaciones, herramientas PDF, firmas y consulta de vacaciones",
   "permissions": [
     "sidePanel",
@@ -48,6 +48,7 @@
         "https://chatwoot.workout-events.net/*"
       ],
       "js": [
+        "respuestas-nucleo.js",
         "respuestas-ia.js"
       ],
       "run_at": "document_idle"
@@ -109,17 +110,6 @@
       ],
       "matches": [
         "<all_urls>"
-      ]
-    },
-    {
-      "resources": [
-        "ia-local.html",
-        "ia-local.js"
-      ],
-      "matches": [
-        "https://web.whatsapp.com/*",
-        "https://mail.google.com/*",
-        "https://chatwoot.workout-events.net/*"
       ]
     }
   ],

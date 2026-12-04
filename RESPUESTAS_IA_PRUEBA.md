@@ -6,7 +6,7 @@ Todo es **gratuito**: no hay claves de pago, no hay servidor de IA y las convers
 
 ## Qué hace
 
-- En **WhatsApp Web**, **Gmail** y **Chatwoot** (`chatwoot.workout-events.net`) aparece un botón azul **«AS Proponer respuesta»** abajo a la derecha.
+- Con **WhatsApp Web**, **Gmail** o **Chatwoot** (`chatwoot.workout-events.net`) en la pestaña abierta, el panel de Agenda Staff muestra arriba el desplegable **«Respuestas sugeridas»**. Está dentro del panel lateral, así que no tapa la página ni el cuadro de escritura. En otras webs no aparece.
 - Al pulsar **«Proponer respuestas»**, Agenda Staff lee **solo la conversación que tienes abierta** y propone tres respuestas.
   - Si seleccionas un texto antes de pulsar, usa ese texto (sirve si la web cambia y no encuentra los mensajes).
 - **«Usar esta»** deja el texto en el cuadro de respuesta. **Nunca envía nada**: lo revisas, lo retocas y lo envías tú.
@@ -19,6 +19,10 @@ Todo es **gratuito**: no hay claves de pago, no hay servidor de IA y las convers
 2. **IA de Chrome (ordenadores compatibles).** Chrome trae una IA propia (Gemini Nano, API Prompt) que funciona dentro del ordenador, entiende español y es gratuita. Si el ordenador la tiene, ella redacta las propuestas siguiendo tu forma de hablar y lo que sabéis del candidato. El panel muestra su estado y, la primera vez, un botón **«Activar»** que descarga el modelo (una sola vez).
    - Requisitos: Chrome de escritorio (Windows 10/11, macOS 13+, Linux o Chromebook Plus), 16 GB de RAM y 4 núcleos, o tarjeta gráfica con más de 4 GB; unos 22 GB libres en disco.
    - Si no se cumplen, se usan las respuestas tipo sin que nadie tenga que hacer nada.
+
+## Autocandidaturas por correo
+
+En Gmail, si alguien escribe para ofrecerse (manda su CV, «me gustaría trabajar con vosotros»…), la primera propuesta es la respuesta habitual del equipo: saludo según la hora con su nombre, Portal de Empleo y App Oficial con sus enlaces, y «Un saludo y gracias,». Al usarla se escribe en el correo con negritas, viñetas y enlaces. También hay una versión solo con el portal y otra más corta. Esta respuesta no pasa por la IA.
 
 ## Frases del equipo (vuestro tono, sin IA)
 
@@ -49,8 +53,8 @@ Cada persona configura su estilo en su Chrome, dentro del panel:
 2. En Chrome, ir a `chrome://extensions` y **desactivar** la Agenda Staff de Chrome Web Store, para no tener dos a la vez.
 3. Activar **Modo desarrollador** (arriba a la derecha) → **Cargar descomprimida** → elegir la carpeta descomprimida (la que contiene `manifest.json`).
 4. Iniciar sesión en Agenda Staff como siempre (el resto de la extensión funciona igual).
-5. Abrir WhatsApp Web, Gmail (un correo) o Chatwoot (una conversación). Aparece el botón azul **«AS Proponer respuesta»** abajo a la derecha, o pulsa **Alt+R**.
-6. Al abrir el panel, las propuestas salen solas; al cambiar de conversación se actualizan.
+5. Abrir WhatsApp Web, Gmail (un correo) o Chatwoot (una conversación) y abrir el panel de Agenda Staff con el icono de la extensión (o **Alt+R**).
+6. Desplegar **«Respuestas sugeridas»**: las propuestas salen solas y, al cambiar de conversación, se actualizan.
 
 Para volver a la versión normal: quitar la de prueba en `chrome://extensions` y activar de nuevo la de Chrome Web Store.
 

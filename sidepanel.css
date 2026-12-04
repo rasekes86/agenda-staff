@@ -4964,3 +4964,9 @@ body {
 .notas-staff-del.is-confirm{background:#E42320;color:#fff;font-size:11px;font-weight:700}
 @keyframes notasStaffPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}50%{box-shadow:0 0 0 4px rgba(245,158,11,.45)}}
 .notas-staff.is-reminder{animation:notasStaffPulse 1s ease-in-out 3}
+
+/* Respuestas sugeridas (rama de prueba): desplegable para WhatsApp Web, Gmail y Chatwoot */
+.respuestas-ia{border-left-color:#3b82f6}
+.respuestas-ia-dot{background:#3b82f6}
+.respuestas-ia-canal{color:#3b82f6;font-weight:700;font-size:11px}
+.respuestas-ia .ria-cuerpo{max-height:min(560px,70vh);overflow-y:auto}

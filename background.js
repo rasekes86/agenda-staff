@@ -61,6 +61,13 @@ async function clearPendingSignatureCrop() {
 
 // Listen for messages from sidepanel
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Respuestas sugeridas (rama de prueba): Alt+R en WhatsApp, Gmail o Chatwoot abre el panel.
+  if (message?.type === 'RIA_ABRIR_PANEL' && sender.tab?.windowId !== undefined) {
+    chrome.sidePanel.open({ windowId: sender.tab.windowId })
+      .then(() => setTimeout(() => chrome.runtime.sendMessage({ ria: 'abrir' }).catch(() => {}), 500))
+      .catch(() => {});
+    return false;
+  }
   if (message.type === 'START_NOTIFICATION_CHECK') {
     startNotificationCheck();
     sendResponse({ success: true });

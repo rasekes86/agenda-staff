@@ -12,12 +12,22 @@ const manifest = JSON.parse(read('manifest.json'));
 const cs = manifest.content_scripts.find(c => c.js.includes('respuestas-ia.js'));
 assert.ok(cs, 'respuestas-ia.js está en content_scripts');
 for (const m of ['https://web.whatsapp.com/*', 'https://mail.google.com/*', 'https://chatwoot.workout-events.net/*']) assert.ok(cs.matches.includes(m), m);
-const content = read('respuestas-ia.js');
-const local = read('ia-local.js');
-assert.ok(!/fetch\(|XMLHttpRequest|sendMessage/.test(content + local), 'gratis y local: no llama a ningún servidor');
-assert.ok(local.includes('LanguageModel'), 'usa la IA integrada de Chrome');
-assert.ok(manifest.web_accessible_resources.some(w => w.resources.includes('ia-local.html')));
-assert.ok(!/\.click\(\)[^;]*send|Enter.*dispatch/i.test(content.replace(/\$\('addNota'\)\.click\(\)/, '')), 'el script no envía mensajes');
+assert.deepEqual(cs.js, ['respuestas-nucleo.js', 'respuestas-ia.js'], 'el lector carga primero la lógica compartida');
+const content = read('respuestas-ia.js'), nucleo = read('respuestas-nucleo.js'), panelJs = read('respuestas-panel.js'), sidepanel = read('sidepanel.html');
+assert.ok(!/fetch\(|XMLHttpRequest/.test(content + nucleo + panelJs), 'gratis y local: no llama a ningún servidor');
+assert.ok(panelJs.includes('LanguageModel'), 'usa la IA integrada de Chrome');
+assert.ok(/id="respuestasIA"[\s\S]*<details>/.test(sidepanel) && sidepanel.includes('respuestas-panel.js'), 'desplegable en el panel lateral');
+assert.ok(!/\.click\(\)[^;]*send|Enter.*dispatch/i.test(content), 'el lector no envía mensajes');
+// Lógica: autocandidatura por correo
+globalThis.chrome = { storage: { local: { get: async () => ({}), set: async () => {} } } };
+require(path.join(ROOT, 'respuestas-nucleo.js'));
+const N = globalThis.RespuestasNucleo;
+assert.equal(N.clasificar('buenas, os adjunto mi currículum, me gustaría trabajar con vosotros'), 'autocandidatura');
+assert.equal(N.clasificar('lo siento, no voy a poder ir el domingo, estoy con fiebre'), 'baja');
+const auto = N.plantillas('Os adjunto mi CV', 'Iker', N.estiloVacio(), {}, {}, '', 'gmail');
+assert.ok(auto.fija && /, Iker\.\n\nMuchas gracias por tu interés en formar parte de Workout Events/.test(auto.respuestas[0].texto) && /Un saludo y gracias,$/.test(auto.respuestas[0].texto));
+assert.ok(/<b>Consulta nuestro Portal de Empleo:<\/b>/.test(N.aHTML(auto.respuestas[0].texto)) && /<a href="https:\/\/empleo\.workout-group\.com">/.test(N.aHTML(auto.respuestas[0].texto)));
+delete globalThis.chrome;
 console.log('Respuestas IA: comprobaciones de código OK');
 
 let playwright;
@@ -46,6 +56,9 @@ const PAGES = {
    <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
   'https://mail.google.com/mail/u/0/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
    <div role="main"><div data-message-id="#msg-1"><span email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="ii gt">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?</div></div></div>
+   <div id="box" contenteditable="true" role="textbox" g_editable="true"></div><button id="send">Enviar</button>${SEND}`,
+  'https://mail.google.com/mail/u/1/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
+   <div role="main"><div data-message-id="#msg-2"><span email="iker.perez@example.com" name="Iker Pérez">Iker Pérez</span><div class="ii gt">Buenas tardes, os escribo porque me gustaría formar parte de vuestro equipo.</div><span class="aV3">CV Iker Pérez.pdf</span></div></div>
    <div id="box" contenteditable="true" role="textbox" g_editable="true"></div><button id="send">Enviar</button>${SEND}`,
   'https://chatwoot.workout-events.net/app/accounts/1/conversations/1': `${BASE}
    <div class="conversation-header"><span class="user--name">Andrés López</span></div><a href="tel:+34 612 345 678">+34 612 345 678</a>
@@ -79,57 +92,79 @@ async function probar(conIA) {
   });
   if (conIA) await ctx.addInitScript(`(${STUB})()`);
   for (const host of new Set(Object.keys(PAGES).map(u => new URL(u).origin))) await ctx.route(host + '/**', r => r.fulfill({ contentType: 'text/html', body: PAGES[r.request().url()] || PAGES[Object.keys(PAGES).find(u => u.startsWith(host))] }));
+  const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  const id = new URL(sw.url()).host;
+  const panel = await ctx.newPage();
   const errores = [];
+  panel.on('pageerror', e => errores.push('panel: ' + e.message));
+  await panel.goto(`chrome-extension://${id}/respuestas-panel.html`);
+  await panel.locator('#iaTxt').filter({ hasNotText: 'Comprobando' }).waitFor({ state: 'attached', timeout: 10000 });
+  const estado = await panel.locator('#iaTxt').textContent();
+  assert.ok(conIA ? /activa/.test(estado) : /no tiene|no cumple/.test(estado), 'estado IA = ' + estado);
   for (const url of Object.keys(PAGES)) {
     const p = await ctx.newPage();
     p.on('pageerror', e => errores.push(url + ': ' + e.message));
     await p.goto(url);
-    await p.waitForSelector('#agenda-respuestas-ia', { state: 'attached', timeout: 10000 });
-    if (!(await p.isVisible('#agenda-respuestas-ia #p'))) { await p.waitForSelector('#agenda-respuestas-ia #fab', { state: 'visible' }); await p.click('#agenda-respuestas-ia #fab'); }
-    const marco = p.frameLocator('#agenda-respuestas-ia #ia');
-    await marco.locator('#txt').filter({ hasNotText: 'Comprobando' }).waitFor({ timeout: 10000 });
-    const estado = await marco.locator('#txt').innerText();
-    assert.ok(conIA ? /activa/.test(estado) : /no tiene|no cumple/.test(estado), url + ': estado IA = ' + estado);
-    await p.click('#agenda-respuestas-ia #proponer');
-    await p.waitForSelector('#agenda-respuestas-ia .sg', { timeout: 15000 });
-    await p.waitForTimeout(1300); // las propuestas no deben borrarse solas
-    assert.equal(await p.locator('#agenda-respuestas-ia .sg').count(), 3, url + ': tres propuestas');
-    const res = await p.locator('#agenda-respuestas-ia #res').innerText();
+    const tabId = await panel.evaluate(async u => (await chrome.tabs.query({})).find(t => t.url === u)?.id, p.url());
+    // Espera a que el lector de la página esté listo.
+    await panel.evaluate(async t => { for (let i = 0; i < 50; i++) { try { if (await chrome.tabs.sendMessage(t, { ria: 'leer' })) return; } catch (_) {} await new Promise(r => setTimeout(r, 200)); } }, tabId);
+    await panel.evaluate(t => RespuestasPanel.fijarPestana(t), tabId);
+    assert.ok(await panel.isVisible('#respuestasIA'), url + ': el desplegable aparece en esta web');
+    assert.ok(/WhatsApp|Gmail|Chatwoot/.test(await panel.locator('.ria-canal').innerText()), url + ': nombre del canal');
+    if (!(await panel.evaluate(() => document.querySelector('#respuestasIA details').open))) await panel.click('#respuestasIA summary');
+    await panel.waitForSelector('.sg', { timeout: 15000 }).catch(async e => { console.log('FALLA', url, errores, await panel.locator('#respuestasIA').innerText().catch(() => ''), await panel.locator('#res').innerHTML()); throw e; });
+    await panel.waitForTimeout(1300); // las propuestas no deben borrarse solas
+    assert.equal(await panel.locator('.sg').count(), 3, url + ': tres propuestas');
+    const res = await panel.locator('#res').innerText();
     const propias = !conIA && url.endsWith('/conversations/2');
-    assert.ok(conIA ? res.includes('IA de Chrome') : propias ? res.includes('Con vuestras frases') : /Respuestas tipo|Con vuestras frases/.test(res), url + ': origen de las propuestas');
-    if (propias) {
-      assert.ok(/Tranquila Marta, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo: ' + res);
-      assert.ok(!/A ti guapa/.test(res), 'no repite lo último que ya se dijo');
-      await p.click('#agenda-respuestas-ia #estilo #frasesDet summary');
-      await p.fill('#agenda-respuestas-ia #fPegar', 'Documentos:\n\nHola {nombre}! Pásame foto del DNI por las dos caras cuando puedas porfa 🙏\n\n- Recibido!! Mil gracias, ya te tengo todo 😊');
-      await p.click('#agenda-respuestas-ia #fImportar');
-      await p.waitForTimeout(300);
-      assert.ok(/Frases del equipo · \d+ guardadas/.test(await p.locator('#agenda-respuestas-ia #estilo').innerText()), 'muestra las frases guardadas');
-    }
-    const conv = await p.locator('#agenda-respuestas-ia #conv').innerText();
-    assert.ok(!/no encuentro/i.test(conv), url + ': lee la conversación');
-    if (!conIA && url.includes('chatwoot')) assert.ok(/Baja para un evento/.test(res), 'clasifica la baja y salta el aviso del sistema: ' + res);
-    if (!conIA && url.includes('mail.google')) assert.ok(/Duda sobre documentos/.test(res), 'lee Gmail por data-message-id: ' + res);
+    const autocand = url.endsWith('/mail/u/1/');
+    assert.ok(autocand ? /Autocandidatura/.test(res) && res.includes('Respuesta habitual del equipo') : conIA ? res.includes('IA de Chrome') : propias ? res.includes('Con vuestras frases') : /Respuestas tipo|Con vuestras frases/.test(res), url + ': origen de las propuestas: ' + res.slice(0, 200));
+    const conv = await panel.locator('#conv').innerText();
+    assert.ok(!/No encuentro mensajes|No puedo leer/.test(conv), url + ': lee la conversación: ' + conv);
+    if (autocand) assert.ok(/(Buenos días|Buenas tardes|Buenas noches), Iker\./.test(res) && res.includes('Consulta nuestro Portal de Empleo:'), 'plantilla de autocandidatura: ' + res.slice(0, 300));
+    if (!conIA && url.endsWith('/conversations/1')) assert.ok(/Baja para un evento/.test(res), 'clasifica la baja y salta el aviso del sistema: ' + res);
+    if (!conIA && url.endsWith('/mail/u/0/')) assert.ok(/Duda sobre documentos/.test(res), 'lee Gmail por data-message-id: ' + res);
     if (!conIA && url === 'https://web.whatsapp.com/') assert.ok(/Disponibilidad\s+Diciembre/.test(res), 'detecta disponibilidad: ' + res);
     if (!conIA && url.endsWith('/v3')) assert.ok(/Cambio de disponibilidad/.test(res) && /No disponible\s+sábado/.test(res), 'lee WhatsApp por posición: ' + res);
     if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);
-    await p.click('#agenda-respuestas-ia [data-usar="0"]');
-    assert.ok((await p.locator('#box').innerText()).length > 10, url + ': deja el texto en el cuadro');
+    if (propias) {
+      assert.ok(/Tranquila Marta, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo: ' + res);
+      assert.ok(!/A ti guapa/.test(res), 'no repite lo último que ya se dijo');
+      await panel.click('#frasesDet summary');
+      await panel.fill('#fPegar', 'Documentos:\n\nHola {nombre}! Pásame foto del DNI por las dos caras cuando puedas porfa 🙏\n\n- Recibido!! Mil gracias, ya te tengo todo 😊');
+      await panel.click('#fImportar');
+      await panel.waitForTimeout(300);
+      assert.ok(/Frases del equipo · \d+ guardadas/.test(await panel.locator('#estilo').innerText()), 'muestra las frases guardadas');
+    }
+    await panel.click('[data-usar="0"]');
+    await p.waitForFunction(() => document.getElementById('box').innerText.length > 10, null, { timeout: 5000 });
+    if (autocand) {
+      const html = await p.locator('#box').innerHTML();
+      assert.ok(/<b>Consulta nuestro Portal de Empleo:<\/b>/.test(html) && /<a href="https:\/\/play\.google\.com/.test(html) && /<li>/.test(html), 'formato del correo en Gmail: ' + html.slice(0, 300));
+    }
     assert.equal(await p.locator('.sent').count(), 0, url + ': no envía nada solo');
+    await p.bringToFront();
     await p.click('#box');
     await p.keyboard.press('Control+End');
     await p.keyboard.type('\nBesos, Évora');
     await p.click('#send');
     await p.waitForTimeout(1500);
     assert.equal(await p.locator('.sent').count(), 1);
-    await p.fill('#agenda-respuestas-ia #nota', 'Prefiere que la llamen por la tarde');
-    await p.click('#agenda-respuestas-ia #addNota');
-    await p.waitForTimeout(300);
-    assert.ok((await p.locator('#agenda-respuestas-ia #ficha').innerText()).includes('llamen por la tarde'), url + ': guarda nota en la ficha');
-    if (process.env.SHOT) await p.screenshot({ path: `/tmp/ria-${conIA ? 'ia' : 'tipo'}-${new URL(url).hostname}.png` });
-    console.log('OK', conIA ? 'IA de Chrome' : 'respuestas tipo', '·', new URL(url).hostname);
+    await panel.bringToFront();
+    await panel.fill('#nota', 'Prefiere que la llamen por la tarde');
+    await panel.click('#addNota');
+    await panel.waitForTimeout(300);
+    assert.ok((await panel.locator('#ficha').innerText()).includes('llamen por la tarde'), url + ': guarda nota en la ficha');
+    if (process.env.SHOT) await panel.screenshot({ path: `/tmp/ria-${conIA ? 'ia' : 'tipo'}-${new URL(url).hostname}${new URL(url).pathname.replace(/\W+/g, '-')}.png`, fullPage: true });
+    console.log('OK', conIA ? 'IA de Chrome' : 'respuestas tipo', '·', url);
+    await p.close();
   }
-  const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  // Fuera de estas webs, el desplegable no aparece.
+  const otra = await ctx.newPage();
+  await ctx.route('https://otra.example.org/**', r => r.fulfill({ contentType: 'text/html', body: 'Otra web' }));
+  await otra.goto('https://otra.example.org/');
+  await panel.evaluate(async () => RespuestasPanel.fijarPestana((await chrome.tabs.query({})).find(t => t.url === 'https://otra.example.org/').id));
+  assert.ok(!(await panel.isVisible('#respuestasIA')), 'oculto en otras webs');
   const est = await sw.evaluate(() => chrome.storage.local.get(['respuestasIA.estilo', 'respuestasIA.fichas', 'respuestasIA.frases']));
   const fr = est['respuestasIA.frases'] || {};
   assert.ok((fr.baja || []).some(f => f.t.startsWith('Tranquila {nombre}, recupérate')), 'guarda la frase con {nombre}: ' + JSON.stringify(fr.baja));
