@@ -297,10 +297,12 @@
 
   // ---------- conversación con el panel de Agenda Staff ----------
   // Firma rápida de la conversación (sin medir la página): cambia al cambiar de chat o al llegar un mensaje.
-  const ultimoDe = sel => { const l = document.querySelectorAll(sel); return l.length + ':' + (l[l.length - 1]?.textContent || '').slice(-80); };
-  const firmaActual = () => CANAL === 'whatsapp' ? (document.querySelector('#main header')?.textContent || '').slice(0, 120) + '|' + ultimoDe('#main .message-in, #main .message-out, #main [role="row"], #main [data-pre-plain-text]')
+  // Se mira solo el nombre del chat y el texto de los mensajes (no la hora, ni «escribiendo…», ni los botones
+  // que aparecen al pasar el ratón), para no recalcular sin motivo.
+  const ultimoDe = (sel, texto) => { const l = document.querySelectorAll(sel); const u = l[l.length - 1]; return l.length + ':' + ((texto ? u?.querySelector(texto) : u)?.textContent || '').slice(-80); };
+  const firmaActual = () => CANAL === 'whatsapp' ? (document.querySelector('#main header span[title]')?.getAttribute('title') || '') + '|' + ultimoDe('#main [data-pre-plain-text], #main [role="row"]', 'span.selectable-text')
     : CANAL === 'gmail' ? location.hash + '|' + ultimoDe('div[role="main"] [data-message-id], div[role="main"] div.adn')
-    : location.pathname + '|' + ultimoDe('.conversation-panel > li, [data-bubble-name]');
+    : location.pathname + '|' + ultimoDe('.conversation-panel > li, [data-bubble-name]', '.message-text__wrap, .text-content');
   chrome.runtime.onMessage.addListener((m, _sender, responder) => {
     if (!m || typeof m.ria !== 'string') return;
     if (m.ria === 'leer') {

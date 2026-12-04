@@ -6,7 +6,7 @@
   const N = globalThis.RespuestasNucleo;
   const raiz = document.getElementById('respuestasIA');
   if (!N || !raiz || !globalThis.chrome?.tabs) return;
-  const { esc, limpio, primero, leer, guardar, claveFicha, estiloVacio, plantillas, prepararFrase, sumarFrase, cosechar, importarTexto, peticionIA, sinMarcas, CUERPOS, ESQUEMA, SISTEMA, NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES } = N;
+  const { K_DOC, idDoc, cargarDocEnFrases, esc, limpio, primero, leer, guardar, claveFicha, estiloVacio, plantillas, prepararFrase, sumarFrase, cosechar, importarTexto, peticionIA, sinMarcas, CUERPOS, ESQUEMA, SISTEMA, NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES } = N;
   const SITIOS = [['whatsapp', /^https:\/\/web\.whatsapp\.com\//], ['gmail', /^https:\/\/mail\.google\.com\//], ['chatwoot', /^https:\/\/chatwoot\.workout-events\.net\//]];
   const canalDe = url => (SITIOS.find(([, re]) => re.test(url || '')) || [])[0] || null;
 
@@ -78,13 +78,24 @@
     try { pintarIA(await LanguageModel.availability(IDIOMA)); } catch (_) { pintarIA('no'); }
   }
   const crearIA = (opciones = {}) => LanguageModel.create({ ...IDIOMA, ...opciones, monitor(m) { m.addEventListener('downloadprogress', e => { if (estadoIA !== 'available' && e.loaded < 1) pintarIA('downloading', `Descargando la IA de Chrome… ${Math.round(e.loaded * 100)}%`); }); } });
+  // Una sesión base con las reglas, que se copia para cada propuesta (más rápido que crearla cada vez).
+  let baseIA = null;
+  const conTiempo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('tiempo')), ms))]);
   async function pedirIA(peticion) {
     let sesion;
     try {
-      sesion = await crearIA({ initialPrompts: [{ role: 'system', content: SISTEMA }] });
-      const texto = await Promise.race([sesion.prompt(peticion, { responseConstraint: ESQUEMA }), new Promise((_, no) => setTimeout(() => no(new Error('tiempo')), 60000))]);
-      return JSON.parse(texto);
-    } catch (_) { return null; } finally { sesion?.destroy?.(); }
+      if (!baseIA) baseIA = await crearIA({ initialPrompts: [{ role: 'system', content: SISTEMA }] });
+      sesion = baseIA.clone ? await baseIA.clone() : await crearIA({ initialPrompts: [{ role: 'system', content: SISTEMA }] });
+      try {
+        return JSON.parse(await conTiempo(sesion.prompt(peticion, { responseConstraint: ESQUEMA }), 45000));
+      } catch (e) {
+        if (e?.message === 'tiempo') throw e;
+        // Si el formato falla, se piden en texto plano.
+        const texto = await conTiempo(sesion.prompt('Escribe solo las tres respuestas, separadas por una línea con ###, sin explicaciones.'), 30000);
+        const respuestas = String(texto).split(/\n?\s*###\s*\n?/).map(t => t.replace(/^\s*(\d[.)]|[-*])\s*/, '').trim()).filter(t => t.length > 3).slice(0, 3).map((t, i) => ({ etiqueta: 'Propuesta ' + (i + 1), texto: t }));
+        return respuestas.length ? { respuestas, datos: [] } : null;
+      }
+    } catch (e) { console.warn('IA de Chrome:', e?.message || e); if (/destroy|session/i.test(e?.message || '')) baseIA = null; return null; } finally { sesion?.destroy?.(); }
   }
 
   // ---------- pestaña abierta ----------
@@ -118,10 +129,14 @@
     lectura = l;
     if (!l) { $('conv').innerHTML = `<div class="err">No puedo leer esta pestaña. Recárgala (F5) y vuelve a abrir este desplegable.</div>`; $('res').innerHTML = ''; return; }
     if (!forzar && l.firma === firma && ultimo) return;
+    // Misma conversación y mismo último mensaje: no se vuelve a proponer (y no se corta a la IA).
+    if (!forzar && ultimo && claveConversacion(l) === ultimo.conv) { firma = l.firma; return; }
     firma = l.firma; ultimo = null; $('res').innerHTML = '';
     pintarConversacion(); pintarFicha(); pintarEstilo();
     if (l.mensajes.some(m => m.rol === 'candidato')) proponer(true);
   }
+
+  const claveConversacion = l => { const u = [...(l?.mensajes || [])].reverse().find(m => m.rol === 'candidato'); return [l?.contacto?.nombre, l?.contacto?.grupo, u?.texto].join('|'); };
 
   // ---------- pintar ----------
   // Una línea con lo que dice el candidato: sin saludo inicial y recortada si es larga.
@@ -157,7 +172,8 @@
     const abierto = $('estilo').querySelector('#estiloDet')?.open ? 'open' : '';
     const frasesAbierto = $('estilo').querySelector('#frasesDet')?.open ? 'open' : '';
     const frases = await leer(K_FRASES, {});
-    const nFrases = Object.values(frases).reduce((a, l) => a + l.length, 0);
+    const nFrases = Object.values(frases).reduce((a, l) => a + l.filter(f => f.o !== 'doc').length, 0);
+    const doc = await leer(K_DOC, {});
     const resumenFrases = Object.entries(frases).filter(([, l]) => l.length).map(([k, l]) => `<span class="chip v">${esc((CUERPOS[k] || ['General'])[0])}: ${l.length}</span>`).join('');
     $('estilo').innerHTML = `<details id="estiloDet" ${abierto}><summary><b>Cómo hablo</b> · ${esc(user?.name || 'tu estilo')}${e.aprendido.length ? ` · ${e.aprendido.length} cosas aprendidas` : ''}</summary><div class="box" style="margin-top:6px">
      <p class="n" style="margin-bottom:6px">El saludo, la despedida y los emojis se aplican a las respuestas tipo; las instrucciones las usa la IA de Chrome.</p>
@@ -168,6 +184,11 @@
      <label class="n" style="display:block;margin-top:6px">Instrucciones de cómo hablo<textarea id="eNotas" maxlength="400" placeholder="Ej.: Tuteo siempre, cercana, frases cortas. Nunca digo «estimado».">${esc(e.notas)}</textarea></label>
      ${e.aprendido.length ? `<p class="n" style="margin-top:6px">Aprendido de tus retoques:</p><div class="chips">${e.aprendido.map(a => `<span class="chip v">${esc(a)}</span>`).join('')}</div>` : ''}
      <div class="row" style="margin-top:8px"><button class="btn pr" id="eGuardar">Guardar</button><button class="btn" id="eOlvidar">Olvidar lo aprendido</button></div></div></details>
+     <details id="docDet" ${$('estilo').querySelector('#docDet')?.open ? 'open' : ''} style="margin-top:8px"><summary><b>Documento de respuestas de Chatwoot</b> · ${doc.url ? (doc.error ? 'no se pudo leer' : `${doc.n || 0} respuestas`) : 'sin vincular'}</summary><div class="box" style="margin-top:6px">
+     <p class="n" style="margin-bottom:6px">Pega el enlace del Google Doc con vuestras respuestas habituales. Se usa solo en Chatwoot y se vuelve a leer cada vez que abres el panel, así que lo que cambiéis en el documento llega solo. Chrome lo abre con tu cuenta de Google: tienes que poder verlo.</p>
+     <div class="row" style="flex-wrap:nowrap"><input type="text" id="docUrl" value="${esc(doc.url || '')}" placeholder="https://docs.google.com/document/d/…"><button class="btn pr" id="docVincular">Vincular</button></div>
+     ${doc.url ? `<p class="n" style="margin-top:6px">${doc.error ? esc(doc.error) : `Leído ${doc.leido ? new Date(doc.leido).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}.`} <button class="btn" id="docLeer" style="min-height:24px;padding:1px 8px">Leer ahora</button> <button class="btn" id="docQuitar" style="min-height:24px;padding:1px 8px">Desvincular</button></p>` : ''}
+     </div></details>
      <details id="frasesDet" ${frasesAbierto} style="margin-top:8px"><summary><b>Frases del equipo</b> · ${nFrases} guardadas</summary><div class="box" style="margin-top:6px">
      <p class="n" style="margin-bottom:6px">Las propuestas usan primero lo que el equipo ya responde. Se aprenden solas al leer conversaciones y al enviar. También puedes pegar vuestras respuestas habituales: una por bloque, separadas por una línea en blanco. Un título como «Baja:» o «Documentos:» indica para qué son.</p>
      <textarea id="fPegar" maxlength="20000" placeholder="Documentos:&#10;&#10;Hola {nombre}! Para darte de alta necesito foto del DNI por las dos caras...&#10;&#10;Baja:&#10;&#10;No te preocupes, cuídate mucho 💪"></textarea>
@@ -198,29 +219,55 @@
     const { user } = await chrome.storage.local.get('user').catch(() => ({}));
     await cosechar(mensajes, contacto.nombre, canal);
     const frases = await leer(K_FRASES, {});
-    const yaDicho = prepararFrase([...mensajes].reverse().find(m => m.rol === 'equipo')?.texto || '', contacto.nombre);
-    const base = plantillas(ult.texto, nombre, estilo, ficha, frases, yaDicho, canal);
+    const dichos = mensajes.filter(m => m.rol === 'equipo').map(m => prepararFrase(m.texto, contacto.nombre, true)).filter(Boolean);
+    const enCurso = mensajes.slice(-6).some(m => m.rol === 'equipo');
+    const conv = claveConversacion(lectura);
+    const base = plantillas(ult.texto, nombre, estilo, ficha, frases, dichos, canal, conv, enCurso);
     // Primero, al instante, vuestras frases y las respuestas tipo.
-    ultimo = { clave: k, contacto, propuestas: base, nombre };
+    ultimo = { clave: k, contacto, propuestas: base, nombre, conv };
     pintarPropuestas(base);
     // Después, si el ordenador tiene la IA de Chrome, la mejora (la autocandidatura por correo va tal cual).
     if (estadoIA !== 'available' || base.fija) return;
-    const miFirma = firma, turno = ++turnoIA;
+    const turno = ++turnoIA;
     $('iaTxt').textContent = 'La IA de Chrome está redactando otras propuestas…';
     const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, frases[base.clave] || [], canal));
     pintarIA(estadoIA);
-    if (turno !== turnoIA || miFirma !== firma) return; // ya se cambió de conversación
+    if (turno !== turnoIA || ultimo?.conv !== conv) return; // ya se cambió de conversación
     const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
       .map(x => ({ etiqueta: String(x.etiqueta || 'Propuesta').slice(0, 40), texto: String(x.texto).slice(0, 1200) }));
-    if (!lista.length) return;
+    if (!lista.length) { $('iaTxt').textContent = 'La IA de Chrome no ha respondido esta vez: tienes las respuestas tipo.'; return; }
     // Si la IA da menos de tres, se completan con vuestras frases.
     const respuestas = [...lista, ...base.respuestas].slice(0, 3);
     const datos = (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && /^(disponib|ciudad|talla|veh[ií]culo|documento)/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) }));
-    ultimo = { clave: k, contacto, nombre, propuestas: { tipo: base.tipo, clave: base.clave, resumen: '', respuestas, ia: true, datos: datos.length ? datos : base.datos } };
+    ultimo = { clave: k, contacto, nombre, conv, propuestas: { tipo: base.tipo, clave: base.clave, resumen: '', respuestas, ia: true, datos: datos.length ? datos : base.datos } };
     if (v.resumen) pintarConversacion(String(v.resumen).slice(0, 160));
     pintarPropuestas(ultimo.propuestas);
   }
   let turnoIA = 0;
+
+  // Lee el Google Doc como texto (con la sesión de Google de este Chrome) y guarda sus respuestas para Chatwoot.
+  async function leerDoc(url) {
+    const id = idDoc(url);
+    let error = '', n = 0;
+    try {
+      const r = await fetch(`https://docs.google.com/document/d/${id}/export?format=txt`, { credentials: 'include', cache: 'no-store' });
+      const texto = await r.text();
+      if (!r.ok || /^\s*<(!doctype|html)/i.test(texto)) throw new Error(r.status === 404 ? 'no-existe' : 'sin-permiso');
+      const fr = await leer(K_FRASES, {});
+      n = cargarDocEnFrases(texto.replace(/^\uFEFF/, ''), fr);
+      await guardar(K_FRASES, fr);
+    } catch (e) {
+      error = e.message === 'no-existe' ? 'No encuentro ese documento. Revisa el enlace.' : 'No he podido leer el documento. Ábrelo en una pestaña de Chrome con tu cuenta de Google y pulsa «Leer ahora».';
+    }
+    const doc = { url, n, leido: Date.now(), error };
+    if (error) { const prev = await leer(K_DOC, {}); if (prev.url === url && prev.n) Object.assign(doc, { n: prev.n, leido: prev.leido }); }
+    await guardar(K_DOC, doc);
+    return doc;
+  }
+  async function refrescarDoc() {
+    const doc = await leer(K_DOC, {});
+    if (doc.url && Date.now() - (doc.leido || 0) > 10 * 60 * 1000) { await leerDoc(doc.url); pintarEstilo(); }
+  }
 
   async function copiar(texto) {
     try { await navigator.clipboard.writeText(texto); return true; } catch (_) {}
@@ -278,6 +325,19 @@
       aviso(n ? `Añadidas ${n} frases. Ya salen en las propuestas.` : 'No he encontrado frases nuevas');
       return pintarEstilo();
     }
+    if (t.id === 'docVincular' || t.id === 'docLeer') {
+      const url = t.id === 'docVincular' ? limpio($('docUrl').value) : (await leer(K_DOC, {})).url;
+      if (!idDoc(url)) return aviso('Ese enlace no es de un documento de Google Docs');
+      aviso('Leyendo el documento…');
+      const r = await leerDoc(url);
+      aviso(r.error ? r.error : `Documento vinculado: ${r.n} respuestas para Chatwoot`);
+      if (canal === 'chatwoot' && ultimo) proponer(false);
+      return pintarEstilo();
+    }
+    if (t.id === 'docQuitar') {
+      const fr = await leer(K_FRASES, {}); cargarDocEnFrases('', fr); await guardar(K_FRASES, fr);
+      await guardar(K_DOC, {}); aviso('Documento desvinculado'); return pintarEstilo();
+    }
     if (t.id === 'fOlvidar') { await guardar(K_FRASES, {}); aviso('Frases borradas'); return pintarEstilo(); }
     if (t.id === 'eGuardar' || t.id === 'eOlvidar') {
       const e = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
@@ -308,6 +368,7 @@
   // El lector de cada página avisa al cargar y al volver a ella: si es la pestaña de delante, se actualiza.
   chrome.runtime.onMessage.addListener((m, sender) => { if (m?.ria === 'hola' && fija == null && sender.tab?.active) buscarPestana(); });
   comprobarIA();
+  refrescarDoc();
   leer('respuestasIA.desplegado', true).then(si => { detalles.open = !!si; buscarPestana(); });
   // Para pruebas: fijar la pestaña que se lee.
   globalThis.RespuestasPanel = { fijarPestana(id) { fija = id; return buscarPestana(); } };

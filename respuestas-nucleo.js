@@ -74,7 +74,7 @@
     cambio: [/al final/, /ya no puedo|me ha salido|en vez de|mejor el|cambiar/, /\bpero el\b|\bs[ií] (puedo|sin problema)/],
     interesado: [/disponib|libre|puedo (todo|toda|los|el)\b/, /algo para|ten[eé]is algo|necesit[aá]is/, /oferta|vacante|trabaj|apunt|interesad/, /evento|feria|congreso/],
     documentos: [/\bdni\b|\bnie\b/, /seguridad social|n[uú]mero de cuenta|iban/, /document|contrato|n[oó]mina|\balta\b/, /qu[ée] (m[aá]s )?falta/],
-    cierre: [/^(?:(?:ok|vale|perfecto|genial|gracias|muchas|mil|de acuerdo)[\s!.,👍😊🙏]*)+$/u]
+    cierre: [/^(?:(?:ok|okey|vale|perfecto|genial|gracias|muchas|mil|de acuerdo|s[ií]+|me gusta|guay|top|claro|ser[ií]a [oó]ptimo|estupendo|me parece (bien|genial))[\s!.,👍😊🙏❤️]*)+$/u]
   };
   const ORDEN = ['baja', 'cambio', 'autocandidatura', 'interesado', 'documentos', 'cierre'];
   function clasificar(t) {
@@ -176,11 +176,11 @@
     return mejor;
   }
   const normal = t => t.toLowerCase().replace(/\{nombre\}/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  function prepararFrase(texto, nombreCompleto) {
+  function prepararFrase(texto, nombreCompleto, conEnlaces = false) {
     let t = tapar(String(texto || '')).trim();
     if (t.length < 8 || t.length > 700) return '';
     if (/\[(dni|nie|iban|correo|tel)/i.test(t)) return '';
-    if (/https?:\/\//.test(t)) return '';
+    if (!conEnlaces && /https?:\/\//.test(t)) return '';
     const partes = String(nombreCompleto || '').split(/\s+/).filter(x => x.length > 2 && !/[\d+@]/.test(x));
     const escRe = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (partes.length) t = t.replace(new RegExp(partes.map(escRe).join('\\s+'), 'gi'), '{nombre}');
@@ -227,7 +227,7 @@
   // Pegar de golpe las respuestas habituales (por ejemplo, de un documento del equipo).
   // Un bloque por respuesta, separados por una línea en blanco. Un título como «Baja:» o «# Documentos» fija el tipo.
   const TITULOS = { baja: /baja|enferm|cancel/, documentos: /document|alta|dni|papeles/, cambio: /cambio|modific/, interesado: /interes|disponib|oferta|nuevo|candidat/, cierre: /cierre|despedid|gracias/, general: /general|otras|varios/ };
-  function importarTexto(texto, frases) {
+  function importarTexto(texto, frases, meta = { o: 'importada' }) {
     let tipoFijo = '', n = 0;
     for (const bloque of String(texto).replace(/\r/g, '').split(/\n\s*\n/)) {
       let b = bloque.trim();
@@ -239,43 +239,72 @@
         if (tipo) { tipoFijo = tipo; b = b.slice(titulo[0].length).trim(); if (!b) continue; }
       }
       b = b.replace(/^[-*•]\s+/, '').replace(/^["“«](.*)["”»]$/s, '$1');
-      const t = prepararFrase(b, '');
-      if (t && sumarFrase(frases, tipoFijo || clasificarRespuesta(t.toLowerCase()), t, 2, { o: 'importada' })) n++;
+      const t = prepararFrase(b, '', true);
+      if (t && sumarFrase(frases, tipoFijo || clasificarRespuesta(t.toLowerCase()), t, 2, meta)) n++;
     }
     return n;
+  }
+  // Documento de respuestas del equipo (Google Docs), solo para Chatwoot. Se vuelve a leer al abrir el panel,
+  // así que lo que cambiéis en el documento llega solo. Lo lee el Chrome de cada persona con su sesión de Google.
+  const K_DOC = 'respuestasIA.docChatwoot';
+  const idDoc = url => (String(url || '').match(/docs\.google\.com\/document\/d\/([\w-]{20,})/) || [])[1] || '';
+  function cargarDocEnFrases(texto, frases) {
+    for (const k of Object.keys(frases)) frases[k] = (frases[k] || []).filter(f => f.o !== 'doc');
+    return importarTexto(texto, frases, { o: 'doc', c: 'chatwoot' });
   }
   const EMPIEZA_SALUDO = /^\s*(¡?\s*hola|buen[oa]s|hey|ey|holi)/i;
   function rellenarNombre(t, n) {
     return n ? t.replace(/\{nombre\}/g, n) : t.replace(/,?\s*\{nombre\}/g, '').replace(/^¡\s*!/, '').trim();
   }
 
+  // Barajado estable: el mismo chat da el mismo orden, otro chat da otro.
+  function barajar(lista, semilla = '') {
+    let h = 2166136261;
+    for (const c of String(semilla)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    const a = [...lista];
+    for (let i = a.length - 1; i > 0; i--) { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; const j = h % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  // Más formas de decir lo mismo, para que no salgan siempre las mismas respuestas.
+  const EXTRA = {
+    interesado: [['Turnos', '¡Genial! Ahora mismo estamos cerrando turnos. ¿Qué disponibilidad tienes estas semanas?'], ['Zona', '¡Qué bien! ¿En qué zona te mueves? Así te aviso de lo que tengamos cerca.']],
+    documentos: [['Paso a paso', 'Te cuento: para el alta me hace falta el DNI por las dos caras, el número de la Seguridad Social y una cuenta bancaria. Con eso ya estarías.'], ['Recordatorio', 'Cuando puedas, mándame lo que te falte por aquí y lo dejamos cerrado.']],
+    cambio: [['Sin problema', 'Vale, sin problema. Lo cambio ahora mismo.'], ['Pregunta', 'Perfecto, gracias por avisar. ¿Qué otro día te vendría bien?']],
+    baja: [['Ánimo', 'Vaya, lo siento mucho. Tú recupérate, que ya lo organizamos nosotros.'], ['Sin agobios', 'No te preocupes, gracias por decírnoslo. Ya te escribo para el siguiente.']],
+    cierre: [['Genial', '¡Genial! Cualquier cosa me dices.'], ['Hablamos', 'Perfecto, hablamos pronto.'], ['Gracias', '¡Mil gracias!']],
+    general: [['Lo miro', 'Vale, déjame que lo mire y te digo.'], ['Entendido', 'Entendido, gracias por contármelo.'], ['Confirmo', 'Perfecto, ahora lo confirmo y te escribo.']],
+    autocandidatura: [['Bolsa', '¡Gracias por pensar en nosotros! Te recomiendo inscribirte en empleo.workout-group.com para que te tengamos en la bolsa.']]
+  };
   // Qué frases guardadas se proponen: las pegadas siempre; las enviadas o leídas, solo en la misma web,
   // y las leídas cuando se repiten o son una respuesta completa.
-  const fraseUtil = (f, canal) => f.o === 'importada' || (f.c === canal && (f.o === 'enviada' || f.n >= 2 || f.t.length >= 40));
-  function plantillas(texto, nombre, estilo, ficha = {}, frases = {}, yaDicho = '', CANAL = 'whatsapp') {
+  const fraseUtil = (f, canal) => f.o === 'importada' || (f.o === 'doc' && canal === 'chatwoot') || (f.c === canal && (f.o === 'enviada' || f.n >= 2 || f.t.length >= 40));
+  function plantillas(texto, nombre, estilo, ficha = {}, frases = {}, yaDicho = '', CANAL = 'whatsapp', semilla = '', enCurso = false) {
     const tipo = clasificar(texto.toLowerCase());
     if (CANAL === 'gmail' && tipo === 'autocandidatura') return { tipo: 'Autocandidatura', clave: tipo, resumen: '', datos: detectarDatos(texto), respuestas: correoAutocandidatura(nombre || ''), fija: true };
     const [etiquetaTipo, base] = CUERPOS[tipo];
     const n = nombre || '';
-    const saludo = estilo.saludo ? estilo.saludo.replace('{nombre}', n).replace(/,\s*([!.:])/, '$1').trim() + (CANAL === 'gmail' ? '\n\n' : ' ')
+    // En un chat que ya está en marcha no se vuelve a saludar.
+    const saludo = enCurso && CANAL !== 'gmail' ? '' : estilo.saludo ? estilo.saludo.replace('{nombre}', n).replace(/,\s*([!.:])/, '$1').trim() + (CANAL === 'gmail' ? '\n\n' : ' ')
       : CANAL === 'gmail' ? `Hola${n ? ', ' + n : ''}:\n\n` : `¡Hola${n ? ', ' + n : ''}! `;
     const despedida = estilo.despedida || (CANAL === 'gmail' ? 'Un saludo,' : '');
     // Un toque personal con lo que ya sabéis: si ha trabajado antes con vosotros, se nota.
     const conocido = (ficha.notas || []).length || Object.keys(ficha.datos || {}).length;
     const toque = conocido && tipo === 'interesado' ? '¡Qué bien volver a leerte! ' : '';
-    const respuestas = base.map(([etiqueta, cuerpo], i) => {
+    const respuestas = barajar([...base, ...(EXTRA[tipo] || [])], semilla + '|tipo').slice(0, 3).map(([etiqueta, cuerpo], i) => {
       let c = (i === 0 ? toque : '') + cuerpo;
       if (estilo.breve) c = c.split(/(?<=[.!?])\s/)[0];
       if (estilo.emojis) c += EMOJI[tipo];
       return { etiqueta, texto: saludo + c + (despedida ? '\n\n' + despedida : '') };
     });
     // Primero, como lo soléis decir vosotros; las respuestas tipo solo rellenan huecos.
-    const dicho = normal(yaDicho);
-    const reales = (frases[tipo] || []).filter(f => normal(f.t) !== dicho && fraseUtil(f, CANAL)).slice(0, 3).map(f => {
+    // Nada que ya se haya escrito en esta conversación; y entre las frases válidas, variedad.
+    const dichos = (Array.isArray(yaDicho) ? yaDicho : [yaDicho]).map(normal).filter(Boolean);
+    const repetida = t => { const k = normal(t); return dichos.some(d => d === k || (d.length > 15 && k.length > 15 && (d.includes(k) || k.includes(d)))); };
+    const reales = barajar((frases[tipo] || []).filter(f => !repetida(f.t) && fraseUtil(f, CANAL)), semilla).slice(0, 3).map(f => {
       const t = rellenarNombre(f.t, n);
       return { etiqueta: 'Como soléis responder', propia: true, texto: EMPIEZA_SALUDO.test(t) ? t : saludo + t };
     });
-    const todas = [...reales, ...respuestas].slice(0, 3);
+    const todas = [...reales, ...respuestas.filter(r => !repetida(r.texto))].slice(0, 3);
     return { tipo: etiquetaTipo, clave: tipo, resumen: '', datos: detectarDatos(texto), respuestas: todas, propias: reales.length };
   }
 
@@ -291,30 +320,38 @@
   };
   const SISTEMA = `Eres el asistente de respuestas del equipo de RRHH de Workout Events, una empresa de personal para eventos en España. Propones respuestas que una persona del equipo revisará y enviará a mano.
 Reglas:
-- Escribe como la persona que responde: su saludo, su despedida, si usa emojis y la longitud de sus mensajes.
-- Trata al candidato como a una persona: usa con naturalidad lo que el equipo sabe de él.
-- Español de España, tuteo, frases cortas de chat (en correo, un correo breve).
+- Lee el hilo entero y contesta a lo ÚLTIMO que se ha dicho, con sentido en esa conversación concreta.
+- Escribe como la persona que responde: su forma de saludar, de despedirse, si usa emojis y lo largos que son sus mensajes.
+- Si la conversación ya está en marcha, no vuelvas a saludar.
+- No repitas frases que ya se han enviado en la conversación. Las tres respuestas deben ser distintas entre sí.
+- Español de España, tuteo y tono cercano.
 - No inventes horarios, sueldos, lugares ni fechas. Si hacen falta, pregunta o di que se confirmará.
-- Da exactamente tres respuestas con enfoques distintos. "etiqueta" son dos o tres palabras sobre el enfoque.
-- "datos": solo lo que el candidato dice claramente (Disponibilidad, Ciudad, Talla, Vehículo, Documento recibido). Nunca DNI, teléfono ni cuentas.`;
+- "etiqueta" son dos o tres palabras sobre el enfoque de cada respuesta.
+- "datos": solo lo que la otra persona dice claramente (Disponibilidad, Ciudad, Talla, Vehículo, Documento recibido). Nunca DNI, teléfono ni cuentas.`;
+  const MEDIO = {
+    whatsapp: 'WhatsApp: puede ser un trabajador, un candidato o un compañero del equipo. Mensajes de chat cortos y naturales, como los que ya hay en el hilo.',
+    gmail: 'Correo electrónico: breve, con saludo y despedida de correo.',
+    chatwoot: 'Chatwoot (WhatsApp de empresa): hablas con trabajadores y candidatos de eventos. Usa el tono y las frases del documento del equipo.'
+  };
 
   function peticionIA(contacto, mensajes, estilo, ficha, usuario, frasesTipo = [], canal = 'whatsapp') {
-    const lineas = mensajes.slice(-8).map(m => (m.rol === 'candidato' ? 'Candidato' : 'Equipo') + ': ' + tapar(m.texto).slice(0, 600));
     const yo = usuario || 'la persona del equipo';
+    const otro = primero(contacto.nombre) || 'la otra persona';
+    const lineas = mensajes.slice(-12).map(m => (m.rol === 'candidato' ? (m.autor || otro) : yo) + ': ' + tapar(m.texto).slice(0, 500).replace(/\n+/g, ' / '));
     return [
-      `Canal: ${NOMBRES_CANAL[canal] || canal}. Responde: ${yo}.`,
-      `Estilo de ${yo}: ${[...estilo.aprendido, estilo.saludo && `saluda con «${estilo.saludo.replace('{nombre}', primero(contacto.nombre))}»`, estilo.despedida && `se despide con «${estilo.despedida}»`, estilo.emojis === false && 'sin emojis', estilo.emojis === true && 'con algún emoji', estilo.breve && 'muy breve', estilo.notas && `instrucciones: ${estilo.notas}`].filter(Boolean).join('; ') || 'cercano y profesional'}.`,
-      estilo.ejemplos.length ? `Ejemplos de mensajes de ${yo}:\n${estilo.ejemplos.slice(-3).map(e => '- ' + tapar(e).slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
-      frasesTipo.length ? `Así suele responder el equipo a mensajes parecidos (imita el tono, no copies datos):\n${frasesTipo.slice(0, 4).map(f => '- ' + f.t.slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
-      `Candidato: ${primero(contacto.nombre) || 'sin nombre'}.`,
-      `Lo que sabe el equipo: ${[...(ficha.notas || []).map(x => x.t), ...Object.entries(ficha.datos || {}).map(([k, v]) => `${k}: ${v}`)].join('; ') || 'nada todavía'}.`,
-      `Conversación:\n${lineas.join('\n')}`
+      `Medio: ${MEDIO[canal] || canal}`,
+      `Responde ${yo} a ${contacto.nombre || otro}${contacto.grupo ? ` en el grupo «${contacto.grupo}»` : ''}.`,
+      `Estilo de ${yo}: ${[...estilo.aprendido, estilo.saludo && `saluda con «${estilo.saludo.replace('{nombre}', otro)}»`, estilo.despedida && `se despide con «${estilo.despedida}»`, estilo.emojis === false && 'sin emojis', estilo.emojis === true && 'con algún emoji', estilo.breve && 'muy breve', estilo.notas && `instrucciones: ${estilo.notas}`].filter(Boolean).join('; ') || 'cercano y profesional'}.`,
+      frasesTipo.length ? `Frases que usa el equipo en casos parecidos (inspírate en el tono, adáptalas al hilo, no las copies si no encajan):\n${frasesTipo.slice(0, 5).map(f => '- ' + f.t.slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
+      `Lo que sabe el equipo de ${otro}: ${[...(ficha.notas || []).map(x => x.t), ...Object.entries(ficha.datos || {}).map(([k, v]) => `${k}: ${v}`)].join('; ') || 'nada todavía'}.`,
+      `Conversación (de la más antigua a la más reciente):\n${lineas.join('\n')}`,
+      `Propón tres respuestas distintas de ${yo} al último mensaje de ${otro}.`
     ].filter(Boolean).join('\n\n');
   }
   globalThis.RespuestasNucleo = Object.freeze({
     NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES,
     esc, limpio, primero, tapar, telefono, visible, leer, guardar, claveFicha,
     estiloVacio, aprender, detectarDatos, clasificar, CUERPOS, plantillas, correoAutocandidatura, aHTML, sinMarcas,
-    prepararFrase, sumarFrase, cosechar, importarTexto, ESQUEMA, SISTEMA, peticionIA
+    prepararFrase, sumarFrase, cosechar, importarTexto, K_DOC, idDoc, cargarDocEnFrases, barajar, ESQUEMA, SISTEMA, peticionIA
   });
 })();

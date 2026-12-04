@@ -14,7 +14,7 @@ assert.ok(cs, 'respuestas-ia.js está en content_scripts');
 for (const m of ['https://web.whatsapp.com/*', 'https://mail.google.com/*', 'https://chatwoot.workout-events.net/*']) assert.ok(cs.matches.includes(m), m);
 assert.deepEqual(cs.js, ['respuestas-nucleo.js', 'respuestas-ia.js'], 'el lector carga primero la lógica compartida');
 const content = read('respuestas-ia.js'), nucleo = read('respuestas-nucleo.js'), panelJs = read('respuestas-panel.js'), sidepanel = read('sidepanel.html');
-assert.ok(!/fetch\(|XMLHttpRequest/.test(content + nucleo + panelJs), 'gratis y local: no llama a ningún servidor');
+assert.ok(!/fetch\(|XMLHttpRequest/.test(content + nucleo + panelJs.replace(/fetch\(`https:\/\/docs\.google\.com\/document\/d\/\$\{id\}\/export\?format=txt`/, '')), 'gratis: solo lee el Google Doc del equipo, ningún otro servidor');
 assert.ok(panelJs.includes('LanguageModel'), 'usa la IA integrada de Chrome');
 assert.ok(/id="respuestasIA"[\s\S]*<details>/.test(sidepanel) && sidepanel.includes('respuestas-panel.js'), 'desplegable en el panel lateral');
 assert.ok(!/\.click\(\)[^;]*send|Enter.*dispatch/i.test(content), 'el lector no envía mensajes');
@@ -27,6 +27,10 @@ assert.equal(N.clasificar('lo siento, no voy a poder ir el domingo, estoy con fi
 const auto = N.plantillas('Os adjunto mi CV', 'Iker', N.estiloVacio(), {}, {}, '', 'gmail');
 assert.ok(auto.fija && /, Iker\.\n\nMuchas gracias por tu interés en formar parte de Workout Events/.test(auto.respuestas[0].texto) && /Un saludo y gracias,$/.test(auto.respuestas[0].texto));
 assert.ok(/<b>Consulta nuestro Portal de Empleo:<\/b>/.test(N.aHTML(auto.respuestas[0].texto)) && /<a href="https:\/\/empleo\.workout-group\.com">/.test(N.aHTML(auto.respuestas[0].texto)));
+const frDoc = {}; N.cargarDocEnFrases('Baja:\n\nNo pasa nada, {nombre}. Cuídate mucho y me dices para el próximo', frDoc);
+assert.ok(N.plantillas('no puedo ir, estoy malo', 'Ana', N.estiloVacio(), {}, frDoc, [], 'chatwoot').respuestas.some(r => /No pasa nada, Ana/.test(r.texto)), 'el documento se usa en Chatwoot');
+assert.ok(!N.plantillas('no puedo ir, estoy malo', 'Ana', N.estiloVacio(), {}, frDoc, [], 'whatsapp').respuestas.some(r => /No pasa nada/.test(r.texto)), 'el documento no se usa en WhatsApp');
+assert.ok(!N.plantillas('no puedo ir, estoy malo', 'Ana', N.estiloVacio(), {}, frDoc, ['No pasa nada, {nombre}. Cuídate mucho y me dices para el próximo'], 'chatwoot').respuestas.some(r => /No pasa nada/.test(r.texto)), 'no repite lo ya escrito');
 delete globalThis.chrome;
 console.log('Respuestas IA: comprobaciones de código OK');
 
@@ -64,10 +68,6 @@ const PAGES = {
   'https://mail.google.com/mail/u/1/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
    <div role="main"><div data-message-id="#msg-2"><span email="iker.perez@example.com" name="Iker Pérez">Iker Pérez</span><div class="ii gt">Buenas tardes, os escribo porque me gustaría formar parte de vuestro equipo.</div><span class="aV3">CV Iker Pérez.pdf</span></div></div>
    <div id="box" contenteditable="true" role="textbox" g_editable="true"></div><button id="send">Enviar</button>${SEND}`,
-  'https://chatwoot.workout-events.net/app/accounts/1/conversations/1': `${BASE}
-   <div class="conversation-header"><span class="user--name">Andrés López</span></div><a href="tel:+34 612 345 678">+34 612 345 678</a>
-   <ul class="conversation-panel"><li class="left"><div class="message-text__wrap">La conversación fue marcada por Eguzkiñe</div></li><li class="left"><div class="message-text__wrap">Lo siento mucho pero no voy a poder ir al evento del domingo, estoy con fiebre</div></li></ul>
-   <div class="reply-box"><div id="box" class="ProseMirror" contenteditable="true"></div></div><button id="send">Enviar</button>${SEND}`,
   'https://chatwoot.workout-events.net/app/accounts/1/conversations/2': `${BASE}
    <div><div><span>MG</span><div><b>Marta Gil</b><span>#49933 • Workout Business</span></div></div><button>Resolver</button></div><aside><h3>Conversaciones</h3></aside><a href="tel:+34 699 111 222">+34 699 111 222</a>
    <ul class="conversation-panel">
@@ -76,6 +76,10 @@ const PAGES = {
     <li class="left"><div class="message-text__wrap">Gracias!!</div></li>
     <li class="right"><div class="message-text__wrap">A ti guapa</div></li>
     <li class="left"><div class="message-text__wrap">Al final tampoco podré ir el sábado, sigo mala<br><br>Dec 4, 1:12 PM</div></li></ul>
+   <div class="reply-box"><div id="box" class="ProseMirror" contenteditable="true"></div></div><button id="send">Enviar</button>${SEND}`,
+  'https://chatwoot.workout-events.net/app/accounts/1/conversations/1': `${BASE}
+   <div class="conversation-header"><span class="user--name">Andrés López</span></div><a href="tel:+34 612 345 678">+34 612 345 678</a>
+   <ul class="conversation-panel"><li class="left"><div class="message-text__wrap">La conversación fue marcada por Eguzkiñe</div></li><li class="left"><div class="message-text__wrap">Lo siento mucho pero no voy a poder ir al evento del domingo, estoy con fiebre</div></li></ul>
    <div class="reply-box"><div id="box" class="ProseMirror" contenteditable="true"></div></div><button id="send">Enviar</button>${SEND}`
 };
 
@@ -84,7 +88,8 @@ const STUB = () => {
     availability: async () => 'available',
     create: async () => ({
       prompt: async () => JSON.stringify({ tipo: 'Prueba', resumen: 'Simulada', respuestas: [1, 2, 3].map(i => ({ etiqueta: 'P' + i, texto: '¡Hola! Propuesta ' + i + '\n\nUn abrazo' })), datos: [{ campo: 'Disponibilidad', valor: 'Diciembre' }] }),
-      destroy() {}
+      destroy() {},
+      async clone() { return this; }
     })
   };
 };
@@ -95,6 +100,7 @@ async function probar(conIA) {
     args: [`--disable-extensions-except=${ROOT}`, `--load-extension=${ROOT}`]
   });
   if (conIA) await ctx.addInitScript(`(${STUB})()`);
+  await ctx.route('https://docs.google.com/document/d/*/export*', r => r.fulfill({ contentType: 'text/plain; charset=utf-8', body: '\uFEFFBaja:\n\nNo pasa nada, {nombre}. Cuídate mucho y cuando estés mejor me dices para el próximo 💪\n\nDocumentos:\n\nHola {nombre}! Recuerda bajarte la app de Workout y registrarte: https://play.google.com/store/apps/details?id=com.workoutevents.employees' }));
   for (const host of new Set(Object.keys(PAGES).map(u => new URL(u).origin))) await ctx.route(host + '/**', r => r.fulfill({ contentType: 'text/html', body: PAGES[r.request().url()] || PAGES[Object.keys(PAGES).find(u => u.startsWith(host))] }));
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
   const id = new URL(sw.url()).host;
@@ -120,7 +126,7 @@ async function probar(conIA) {
     await panel.waitForTimeout(1300); // las propuestas no deben borrarse solas
     assert.equal(await panel.locator('.sg').count(), 3, url + ': tres propuestas');
     const res = await panel.locator('#res').innerText();
-    const propias = !conIA && url.endsWith('/conversations/2');
+    const propias = !conIA && url.endsWith('/conversations/1');
     const autocand = url.endsWith('/mail/u/1/');
     assert.ok(autocand ? /Autocandidatura/.test(res) && res.includes('Respuesta habitual del equipo') : conIA ? res.includes('IA de Chrome') : propias ? res.includes('Con vuestras frases') : /Respuestas tipo|Con vuestras frases/.test(res), url + ': origen de las propuestas: ' + res.slice(0, 200));
     const conv = await panel.locator('#conv').innerText();
@@ -136,8 +142,15 @@ async function probar(conIA) {
     if (url.endsWith('/conversations/2')) assert.ok(/Marta Gil/.test(conv) && !/Conversaciones|Dec 4/.test(conv), 'Chatwoot: nombre de la cabecera y sin hora: ' + conv);
     if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);
     if (propias) {
-      assert.ok(/Tranquila Marta, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo: ' + res);
-      assert.ok(!/A ti guapa/.test(res), 'no repite lo último que ya se dijo');
+      assert.ok(/Tranquila Andrés, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo de otro chat: ' + res);
+      assert.ok(/No pasa nada, Andrés/.test(res), 'usa el documento de Chatwoot: ' + res);
+    }
+    if (!conIA && url.endsWith('/conversations/2')) {
+      assert.ok(!/Tranquila Marta|A ti guapa/.test(res), 'no propone lo que ya está escrito en el chat: ' + res);
+      await panel.click('#docDet summary');
+      await panel.fill('#docUrl', 'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit?tab=t.0');
+      await panel.click('#docVincular');
+      await panel.waitForFunction(() => /\d+ respuestas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('estilo').innerText), null, { timeout: 5000 });
       await panel.click('#frasesDet summary');
       await panel.fill('#fPegar', 'Documentos:\n\nHola {nombre}! Pásame foto del DNI por las dos caras cuando puedas porfa 🙏\n\n- Recibido!! Mil gracias, ya te tengo todo 😊');
       await panel.click('#fImportar');
