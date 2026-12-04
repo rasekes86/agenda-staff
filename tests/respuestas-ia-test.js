@@ -45,11 +45,11 @@ const PAGES = {
    </div>
    <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
   'https://mail.google.com/mail/u/0/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
-   <div class="adn"><span class="gD" email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="a3s">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?</div></div>
+   <div role="main"><div data-message-id="#msg-1"><span email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="ii gt">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?</div></div></div>
    <div id="box" contenteditable="true" role="textbox" g_editable="true"></div><button id="send">Enviar</button>${SEND}`,
   'https://chatwoot.workout-events.net/app/accounts/1/conversations/1': `${BASE}
    <div class="conversation-header"><span class="user--name">Andrés López</span></div><a href="tel:+34 612 345 678">+34 612 345 678</a>
-   <ul class="conversation-panel"><li class="left"><div class="message-text__wrap">Lo siento mucho pero no voy a poder ir al evento del domingo, estoy con fiebre</div></li></ul>
+   <ul class="conversation-panel"><li class="left"><div class="message-text__wrap">La conversación fue marcada por Eguzkiñe</div></li><li class="left"><div class="message-text__wrap">Lo siento mucho pero no voy a poder ir al evento del domingo, estoy con fiebre</div></li></ul>
    <div class="reply-box"><div id="box" class="ProseMirror" contenteditable="true"></div></div><button id="send">Enviar</button>${SEND}`
 };
 
@@ -89,7 +89,8 @@ async function probar(conIA) {
     assert.ok(res.includes(conIA ? 'IA de Chrome' : 'Respuestas tipo'), url + ': origen de las propuestas');
     const conv = await p.locator('#agenda-respuestas-ia #conv').innerText();
     assert.ok(!/no encuentro/i.test(conv), url + ': lee la conversación');
-    if (!conIA && url.includes('chatwoot')) assert.ok(/Baja para un evento/.test(res), 'clasifica la baja');
+    if (!conIA && url.includes('chatwoot')) assert.ok(/Baja para un evento/.test(res), 'clasifica la baja y salta el aviso del sistema: ' + res);
+    if (!conIA && url.includes('mail.google')) assert.ok(/Duda sobre documentos/.test(res), 'lee Gmail por data-message-id: ' + res);
     if (!conIA && url === 'https://web.whatsapp.com/') assert.ok(/Disponibilidad\s+Diciembre/.test(res), 'detecta disponibilidad: ' + res);
     if (!conIA && url.endsWith('/v3')) assert.ok(/Cambio de disponibilidad/.test(res) && /No disponible\s+sábado/.test(res), 'lee WhatsApp por posición: ' + res);
     if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);

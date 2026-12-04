@@ -60,7 +60,7 @@
 
   // Resumen de la estructura de la página (sin textos ni datos) para ajustar la lectura si falla.
   function diagnostico() {
-    const zona = CANAL === 'whatsapp' ? document.querySelector('#main') : CANAL === 'gmail' ? document.querySelector('div[role="main"]') : document.querySelector('.conversation-panel, main, #app');
+    const zona = CANAL === 'whatsapp' ? document.querySelector('#main') : CANAL === 'gmail' ? document.querySelector('div[role="main"]') : (document.querySelector('#app') || document.body);
     const cuenta = sel => { try { return zona ? zona.querySelectorAll(sel).length : 0; } catch (_) { return 'x'; } };
     const clases = {};
     zona?.querySelectorAll('*').forEach(el => [...el.classList].forEach(c => { if (!/^[a-z0-9]{6,9}$/i.test(c) || c.includes('-')) clases[c] = (clases[c] || 0) + 1; }));
@@ -68,7 +68,9 @@
     zona?.querySelectorAll('*').forEach(el => [...el.attributes].forEach(a => { if (/^(data-|role|aria-label$)/.test(a.name)) atributos[a.name + (a.name === 'role' ? '=' + a.value : '')] = (atributos[a.name + (a.name === 'role' ? '=' + a.value : '')] || 0) + 1; }));
     const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => k + ':' + v).join(' ');
     return [`Agenda Staff diagnóstico · ${CANAL} · ${chrome.runtime.getManifest().version_name}`, `zona:${!!zona}`,
-      ['.message-in', '.message-out', '[data-id^="true_"]', '[data-id^="false_"]', '[data-pre-plain-text]', '[role="row"]', '.selectable-text', '.copyable-text', '[data-bubble-name]', '.ProseMirror', 'li.left', 'li.right', 'div.adn', '.a3s'].map(x => x + '=' + cuenta(x)).join(' '),
+      ['.message-in', '.message-out', '[data-id^="true_"]', '[data-id^="false_"]', '[data-pre-plain-text]', '[role="row"]', '.selectable-text', '.copyable-text', '[data-bubble-name]', '.ProseMirror', 'li.left', 'li.right', 'div.adn', '.a3s', '[data-message-id]', '.ii.gt', '.gD[email]', '[email]', 'a[href^="tel:"]', '.conversation-header', '.user--name', 'li.center'].map(x => x + '=' + cuenta(x)).join(' '),
+      'leídos: ' + (() => { try { const m = web.mensajes(); return m.length + ' (' + m.map(x => x.rol[0]).join('') + ')'; } catch (e) { return 'error ' + e.message; } })(),
+      'contacto: ' + (() => { const c = web.contacto(); return [c.nombre ? 'nombre' : '-', c.telefono ? 'tel' : '-', c.correo ? 'correo' : '-'].join(','); })(),
       'atributos: ' + top(atributos), 'clases: ' + top(clases)].join('\n');
   }
 
@@ -114,18 +116,27 @@
       miCorreo() { return (document.title.match(/[\w.+-]+@[\w-]+\.[\w.]+/) || [])[0]?.toLowerCase() || ''; },
       contacto() {
         const yo = this.miCorreo();
-        const remit = [...document.querySelectorAll('.adn .gD[email], .gD[email]')].map(e => ({ correo: e.getAttribute('email').toLowerCase(), nombre: e.getAttribute('name') || e.textContent }));
+        const remit = [...document.querySelectorAll('.gD[email]')].concat(document.querySelector('.gD[email]') ? [] : [...document.querySelectorAll('div[role="main"] [data-message-id] [email]')]).map(e => ({ correo: e.getAttribute('email').toLowerCase(), nombre: e.getAttribute('name') || e.textContent }));
         const otro = remit.reverse().find(r => r.correo !== yo) || remit[0];
         return otro ? { nombre: limpio(otro.nombre), correo: otro.correo } : { nombre: '' };
       },
       mensajes() {
         const yo = this.miCorreo();
-        return [...document.querySelectorAll('div.adn')].map(m => {
-          const r = m.querySelector('.gD[email]');
+        const zona = document.querySelector('div[role="main"]') || document;
+        let bloques = [...zona.querySelectorAll('div.adn')];
+        if (!bloques.length) bloques = [...zona.querySelectorAll('[data-message-id]')].filter(b => !b.parentElement?.closest('[data-message-id]'));
+        const out = bloques.map(m => {
+          const r = m.querySelector('.gD[email], [email]');
           const correo = r?.getAttribute('email')?.toLowerCase() || '';
-          const texto = limpio(m.querySelector('.a3s')?.innerText || '').slice(0, 3000);
+          const cuerpo = m.querySelector('.a3s, .ii.gt, div[dir="ltr"], div[dir="auto"]');
+          const texto = limpio(cuerpo?.innerText || '').slice(0, 3000);
           return texto ? { rol: yo && correo === yo ? 'equipo' : 'candidato', autor: limpio(r?.getAttribute('name') || ''), texto } : null;
         }).filter(Boolean);
+        if (out.length || zona === document) return out;
+        // Último recurso: el bloque de texto más largo del correo abierto.
+        const bloque = [...zona.querySelectorAll('div[dir="ltr"], div[dir="auto"], .a3s, .ii')].filter(visible).sort((a, b) => b.innerText.length - a.innerText.length)[0];
+        const texto = limpio(bloque?.innerText || '').slice(0, 3000);
+        return texto.length > 10 ? [{ rol: 'candidato', autor: '', texto }] : [];
       },
       cuadro() {
         const c = [...document.querySelectorAll('div[contenteditable="true"][role="textbox"], div[contenteditable="true"][g_editable="true"]')].filter(visible);
@@ -134,7 +145,13 @@
     },
     chatwoot: {
       contacto() {
-        const nombre = limpio(document.querySelector('.conversation-header .user--name, .conversation--header .user--name, [data-test-id="conversation-header"] h3, .conversation-header h3')?.textContent || '');
+        let nombre = limpio(document.querySelector('.conversation-header .user--name, .conversation--header .user--name, [data-test-id="conversation-header"] h3, .conversation-header h3, .conversation-header [class*="name"], .contact--name, .contact-info .name')?.textContent || '');
+        if (!nombre) {
+          // Junto al teléfono del panel de contacto suele estar el nombre.
+          const sec = document.querySelector('a[href^="tel:"]')?.closest('section, aside, [class*="contact"]');
+          nombre = limpio(sec?.querySelector('h1, h2, h3, h4, [class*="name"]')?.textContent || '');
+        }
+        if (telefono(nombre) && nombre.replace(/[\d\s+()-]/g, '').length < 2) nombre = '';
         const tel = document.querySelector('a[href^="tel:"]')?.getAttribute('href')?.slice(4) || document.querySelector('.contact--details, .contact-info')?.innerText || '';
         const correo = (document.querySelector('a[href^="mailto:"]')?.getAttribute('href') || '').slice(7).toLowerCase();
         return { nombre, telefono: telefono(tel) || telefono(nombre), correo };
@@ -145,6 +162,7 @@
         document.querySelectorAll('.conversation-panel > li.left, .conversation-panel > li.right').forEach(li => {
           if (li.querySelector('.is-private, .bubble.is-private')) return;
           const texto = limpio(li.querySelector('.message-text__wrap, .text-content, .bubble')?.innerText || '');
+          if (AVISO_SISTEMA.test(texto)) return;
           const autor = limpio(li.querySelector('.sender--name, .message__sender')?.textContent || '');
           if (texto) out.push({ rol: li.classList.contains('right') ? 'equipo' : 'candidato', autor, texto });
         });
@@ -152,8 +170,9 @@
         // Versión nueva: burbujas con data-bubble-name y alineación por clase
         document.querySelectorAll('[data-bubble-name]').forEach(b => {
           const fila = b.closest('li, [class*="justify-"]');
-          if (/private|nota/i.test(b.getAttribute('data-bubble-name') || '')) return;
+          if (/private|nota|note|activity|actividad/i.test(b.getAttribute('data-bubble-name') || '')) return;
           const texto = limpio(b.innerText || '');
+          if (AVISO_SISTEMA.test(texto)) return;
           const derecha = /justify-end|right/.test(fila?.className || '');
           if (texto) out.push({ rol: derecha ? 'equipo' : 'candidato', autor: '', texto });
         });
@@ -165,9 +184,11 @@
     }
   };
   const web = adaptadores[CANAL];
+  // Avisos del sistema de Chatwoot que no son mensajes del candidato.
+  const AVISO_SISTEMA = /^(la conversaci[oó]n|conversation|se ha |has been |.{0,40}\b(asign[oóa]|assigned|marcad[ao]|marked|resuelt[ao]|resolved|reabiert[ao]|reopened|etiqueta|label|prioridad|priority|silenci|muted|snoozed|pospuest)\b)/i;
   // Solo se muestra el botón cuando hay una conversación abierta.
   const hayConversacion = () => CANAL === 'whatsapp' ? !!document.querySelector('#main')
-    : CANAL === 'gmail' ? !!document.querySelector('div.adn, .gD[email]')
+    : CANAL === 'gmail' ? !!document.querySelector('div.adn, .gD[email], div[role="main"] [data-message-id], div[role="main"] .a3s')
     : !!(web.cuadro() || document.querySelector('.conversation-panel, [data-bubble-name]'));
 
   function leerConversacion() {
@@ -440,6 +461,7 @@ Reglas:
     <div id="res"></div>
     <div id="ficha"></div>
     <div id="estilo"></div>
+    <p class="n"><button class="btn" id="diag" style="min-height:28px;padding:3px 8px;font-size:12px">Copiar diagnóstico</button> si algo no se lee bien (sin mensajes ni nombres).</p>
     <p class="n">Prueba gratuita de Agenda Staff. La ficha y tu estilo se guardan solo en este navegador. Nada sale del ordenador y nada se envía sin que tú lo pulses.</p>
    </div>
   </div>
@@ -463,7 +485,7 @@ Reglas:
     const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
     $('conv').innerHTML = `<h3>Conversación con ${esc(contacto.nombre || 'este contacto')}</h3><div class="box">${ult
       ? `<p class="n">${deSeleccion ? 'Texto seleccionado' : 'Último mensaje del candidato'}:</p><p style="margin:4px 0 0;white-space:pre-wrap">${esc(ult.texto.slice(0, 240))}${ult.texto.length > 240 ? '…' : ''}</p>`
-      : `<p class="n">No encuentro mensajes en pantalla. Abre una conversación${CANAL === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p><button class="btn" id="diag" style="margin-top:6px">Copiar diagnóstico para Agenda Staff</button><p class="n" style="margin-top:4px">Copia solo cómo está montada la página, sin mensajes ni nombres.</p>`}</div>`;
+      : `<p class="n">No encuentro mensajes en pantalla. Abre una conversación${CANAL === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p><p class="n" style="margin-top:4px">Si es una conversación abierta, pulsa «Copiar diagnóstico» (abajo del panel) y pégaselo a Claude.</p>`}</div>`;
   }
 
   async function pintarFicha() {
