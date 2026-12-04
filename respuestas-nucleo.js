@@ -193,8 +193,9 @@
     const k = normal(texto);
     if (!k) return false;
     const ya = lista.find(f => normal(f.t) === k);
-    if (ya) { ya.n += peso; ya.f = Date.now(); return false; }
-    lista.push({ t: texto, n: peso, f: Date.now(), o: meta.o || 'leida', c: meta.c || '' });
+    const q = String(meta.q || '').slice(0, 300);
+    if (ya) { ya.n += peso; ya.f = Date.now(); if (q && !(ya.q || '').includes(q)) ya.q = (q + ' | ' + (ya.q || '')).slice(0, 600); return false; }
+    lista.push({ t: texto, n: peso, f: Date.now(), o: meta.o || 'leida', c: meta.c || '', ...(q ? { q } : {}), ...(meta.titulo ? { titulo: meta.titulo } : {}) });
     lista.sort((x, y) => y.n - x.n || y.f - x.f);
     frases[tipo] = lista.slice(0, MAX_FRASES);
     return true;
@@ -219,7 +220,7 @@
     let nuevas = 0;
     for (const { pregunta, respuesta } of pares) {
       const t = prepararFrase(respuesta, nombreCompleto);
-      if (t && sumarFrase(frases, clasificar(pregunta.toLowerCase()), t, 1, { o: 'leida', c: canal })) nuevas++;
+      if (t && sumarFrase(frases, clasificar(pregunta.toLowerCase()), t, 1, { o: 'leida', c: canal, q: tapar(pregunta) })) nuevas++;
     }
     await guardar(K_FRASES, frases);
     return nuevas;
@@ -248,10 +249,86 @@
   // así que lo que cambiéis en el documento llega solo. Lo lee el Chrome de cada persona con su sesión de Google.
   const K_DOC = 'respuestasIA.docChatwoot';
   const idDoc = url => (String(url || '').match(/docs\.google\.com\/document\/d\/([\w-]{20,})/) || [])[1] || '';
+  // El documento se lee por secciones: un título (línea corta en MAYÚSCULAS o terminada en «:»)
+  // y su texto hasta el siguiente título. Las barras «/////» separan formas distintas de empezar:
+  // cada una da una respuesta completa. Se descartan trozos sin frases (listas de números, rayas…).
+  function seccionesDoc(texto) {
+    const lineas = String(texto || '').replace(/\r/g, '').replace(/^﻿/, '').split('\n');
+    const esTitulo = l => { const x = l.trim().replace(/[*_#]/g, '').trim(); if (x.length < 3 || x.length > 70) return false;
+      const letras = x.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g, ''); return (letras.length >= 3 && letras === letras.toUpperCase() && !/[.?!]$/.test(x)) || /^[^.?!]{3,60}:$/.test(x); };
+    const secciones = [];
+    let actual = null;
+    const cerrar = () => { if (actual && actual.cuerpo.join('\n').trim()) secciones.push(actual); actual = null; };
+    for (const l of lineas) {
+      if (esTitulo(l)) { cerrar(); actual = { titulo: l.trim().replace(/[*_#:]/g, '').trim(), cuerpo: [] }; continue; }
+      if (!actual) { if (!l.trim()) continue; actual = { titulo: '', cuerpo: [] }; }
+      if (!l.trim() && !actual.titulo) { cerrar(); continue; } // sin título: cada bloque es una respuesta
+      actual.cuerpo.push(l);
+    }
+    cerrar();
+    const util = t => { const letras = (t.match(/\p{L}/gu) || []).length; return t.length >= 15 && letras / t.length > 0.55 && (t.match(/\p{L}{3,}/gu) || []).length >= 4; };
+    const out = [];
+    for (const { titulo, cuerpo } of secciones) {
+      const texto = cuerpo.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      const partes = texto.split(/\s*\/{3,}\s*/).map(x => x.trim()).filter(Boolean);
+      let variantes = [partes.join('\n')];
+      if (partes.length >= 3 && partes.slice(0, -1).every(x => x.length < 120)) {
+        const resto = partes[partes.length - 1];
+        variantes = partes.slice(0, -1).map(inicio => `${inicio}${/[.!?]$/.test(inicio) ? '' : '.'} ${resto}`);
+      }
+      for (const v of variantes) if (util(v)) out.push({ titulo, t: v.slice(0, 1500) });
+    }
+    return out;
+  }
   function cargarDocEnFrases(texto, frases) {
     for (const k of Object.keys(frases)) frases[k] = (frases[k] || []).filter(f => f.o !== 'doc');
-    return importarTexto(texto, frases, { o: 'doc', c: 'chatwoot' });
+    frases._doc = [];
+    for (const { titulo, t } of seccionesDoc(texto)) {
+      const f = prepararFrase(t, '', true);
+      if (f && !frases._doc.some(x => x.t === f)) frases._doc.push({ t: f, titulo, o: 'doc', c: 'chatwoot', n: 2, f: Date.now(), tipo: clasificarRespuesta((titulo + ' ' + f).toLowerCase()) });
+    }
+    return frases._doc.length;
   }
+
+  // ---------- relevancia: qué frases tienen que ver con lo que ha escrito la otra persona ----------
+  const VACIAS = new Set('para pero como esta este estos estas esto todo toda todos todas sobre entre desde hasta donde cuando porque mucho muchas muchos tengo tiene tienes tener puedo puede puedes poder hola buenas buenos dias tardes noches gracias favor quiero quería quisiera saber vale bien solo también tambien ahora aquí aqui eres sois somos hemos habéis estoy estás están estamos mismo misma otra otro nada algo alguna alguno ese esa eso usted ustedes vosotros nosotros nuestra nuestro vuestra vuestro mensaje'.split(' '));
+  // Temas: palabras distintas que significan lo mismo cuentan como la misma.
+  const TEMAS = {
+    _salud: /^(enferm|fiebre|malo|mala|malit|gripe|medico|hospit|recupe|mejore|cuidat|salud|baja)/,
+    _pago: /^(nomina|pago|pagar|cobra|cobro|transf|dinero|sueldo|salari|factur)/,
+    _docs: /^(dni|nie|docume|seguri|social|cuenta|iban|alta|contra|papele)/,
+    _app: /^(app|aplica|descar|instal|regist|movil|android|iphone|play)/,
+    _evento: /^(evento|servic|turno|montaj|feria|congre|concie|partid)/,
+    _horario: /^(horari|hora|horas|entrad|salida|llegar|ubicac|direcc|donde)/,
+    _prl: /^(prl|formac|curso|test|riesgo|preven)/,
+    _empleo: /^(empleo|trabaj|vacant|oferta|curric|candid|puesto)/
+  };
+  const raices = t => {
+    const r = [...new Set(String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\{nombre\}/g, ' ')
+      .split(/[^a-z0-9ñ]+/).filter(w => (w.length >= 4 || ['dni', 'nie', 'app', 'prl'].includes(w)) && !VACIAS.has(w) && !/^\d+$/.test(w)).map(w => w.slice(0, 6)))];
+    for (const [tema, re] of Object.entries(TEMAS)) if (r.some(w => re.test(w))) r.push(tema);
+    return r;
+  };
+  function relevantes(consulta, frases, canal, dichos = [], n = 3) {
+    const q = raices(consulta);
+    if (!q.length) return [];
+    const tipoQ = clasificar(String(consulta).toLowerCase());
+    const todas = Object.entries(frases || {}).flatMap(([k, l]) => (l || []).map(f => ({ ...f, tipo: f.tipo || k }))).filter(f => f && f.t && fraseUtil(f, canal));
+    const dichosN = dichos.map(normal).filter(Boolean);
+    const repetida = t => { const k = normal(t); return dichosN.some(d => d === k || (d.length > 15 && k.length > 15 && (d.includes(k) || k.includes(d)))); };
+    const docs = todas.map(f => ({ f, r: raices(f.t), rt: raices(f.titulo), rq: raices(f.q) }));
+    const df = w => docs.filter(d => d.r.includes(w) || d.rt.includes(w) || d.rq.includes(w)).length;
+    const idf = Object.fromEntries(q.map(w => [w, Math.log(1 + docs.length / (1 + df(w)))]));
+    const vistos = new Set();
+    return docs.map(d => ({ f: d.f, p: q.reduce((s, w) => s + (d.rt.includes(w) ? 2 * idf[w] : 0) + (d.rq.includes(w) ? 1.5 * idf[w] : 0) + (d.r.includes(w) ? idf[w] : 0), 0) }))
+      .map(x => ({ ...x, b: tipoQ !== 'general' && x.f.tipo === tipoQ ? 4 : 0 }))
+      .filter(x => x.p > 0 && (x.p >= 1.2 || x.b) && !repetida(x.f.t))
+      .map(x => ({ ...x, p: Math.min(x.p, 4) + x.b }))
+      .sort((a, b) => b.p - a.p)
+      .filter(x => { const k = x.f.titulo || x.f.t; if (vistos.has(k)) return false; vistos.add(k); return true; }) // una variante por sección
+      .slice(0, n).map(x => x.f);
+  }
+
   const EMPIEZA_SALUDO = /^\s*(¡?\s*hola|buen[oa]s|hey|ey|holi)/i;
   function rellenarNombre(t, n) {
     return n ? t.replace(/\{nombre\}/g, n) : t.replace(/,?\s*\{nombre\}/g, '').replace(/^¡\s*!/, '').trim();
@@ -300,9 +377,12 @@
     // Nada que ya se haya escrito en esta conversación; y entre las frases válidas, variedad.
     const dichos = (Array.isArray(yaDicho) ? yaDicho : [yaDicho]).map(normal).filter(Boolean);
     const repetida = t => { const k = normal(t); return dichos.some(d => d === k || (d.length > 15 && k.length > 15 && (d.includes(k) || k.includes(d)))); };
-    const reales = barajar((frases[tipo] || []).filter(f => !repetida(f.t) && fraseUtil(f, CANAL)), semilla).slice(0, 3).map(f => {
+    // Primero las frases que tienen que ver con lo que ha escrito; si no hay, las de su mismo tipo.
+    let elegidas = relevantes(texto, frases, CANAL, dichos, 3);
+    if (!elegidas.length && tipo !== 'general') elegidas = barajar((frases[tipo] || []).filter(f => !repetida(f.t) && fraseUtil(f, CANAL)), semilla).slice(0, 3);
+    const reales = elegidas.map(f => {
       const t = rellenarNombre(f.t, n);
-      return { etiqueta: 'Como soléis responder', propia: true, texto: EMPIEZA_SALUDO.test(t) ? t : saludo + t };
+      return { etiqueta: f.titulo ? 'Del documento · ' + f.titulo.toLowerCase().replace(/^./, c => c.toUpperCase()) : 'Como soléis responder', propia: true, texto: EMPIEZA_SALUDO.test(t) || f.t.includes('{nombre}') ? t : saludo + t };
     });
     const todas = [...reales, ...respuestas.filter(r => !repetida(r.texto))].slice(0, 3);
     return { tipo: etiquetaTipo, clave: tipo, resumen: '', datos: detectarDatos(texto), respuestas: todas, propias: reales.length };
@@ -334,6 +414,14 @@ Reglas:
     chatwoot: 'Chatwoot (WhatsApp de empresa): hablas con trabajadores y candidatos de eventos. Usa el tono y las frases del documento del equipo.'
   };
 
+  // Los últimos mensajes seguidos de la otra persona (lo que hay que contestar).
+  function bloqueOtro(mensajes) {
+    const i = mensajes.map(m => m.rol).lastIndexOf('candidato');
+    if (i < 0) return [];
+    let j = i;
+    while (j > 0 && mensajes[j - 1].rol === 'candidato' && i - j < 5) j--;
+    return mensajes.slice(j, i + 1);
+  }
   function peticionIA(contacto, mensajes, estilo, ficha, usuario, frasesTipo = [], canal = 'whatsapp') {
     const yo = usuario || 'la persona del equipo';
     const otro = primero(contacto.nombre) || 'la otra persona';
@@ -342,16 +430,17 @@ Reglas:
       `Medio: ${MEDIO[canal] || canal}`,
       `Responde ${yo} a ${contacto.nombre || otro}${contacto.grupo ? ` en el grupo «${contacto.grupo}»` : ''}.`,
       `Estilo de ${yo}: ${[...estilo.aprendido, estilo.saludo && `saluda con «${estilo.saludo.replace('{nombre}', otro)}»`, estilo.despedida && `se despide con «${estilo.despedida}»`, estilo.emojis === false && 'sin emojis', estilo.emojis === true && 'con algún emoji', estilo.breve && 'muy breve', estilo.notas && `instrucciones: ${estilo.notas}`].filter(Boolean).join('; ') || 'cercano y profesional'}.`,
-      frasesTipo.length ? `Frases que usa el equipo en casos parecidos (inspírate en el tono, adáptalas al hilo, no las copies si no encajan):\n${frasesTipo.slice(0, 5).map(f => '- ' + f.t.slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
+      frasesTipo.length ? `Respuestas del equipo que pueden servir para esto (úsalas si encajan con lo que pregunta, adaptándolas; si no encajan, ignóralas):\n${frasesTipo.slice(0, 5).map(f => '- ' + f.t.slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
       `Lo que sabe el equipo de ${otro}: ${[...(ficha.notas || []).map(x => x.t), ...Object.entries(ficha.datos || {}).map(([k, v]) => `${k}: ${v}`)].join('; ') || 'nada todavía'}.`,
-      `Conversación (de la más antigua a la más reciente):\n${lineas.join('\n')}`,
-      `Propón tres respuestas distintas de ${yo} al último mensaje de ${otro}.`
+      `Conversación (de la más antigua a la más reciente), solo como contexto:\n${lineas.join('\n')}`,
+      `LO QUE HAY QUE CONTESTAR. Lo último que ha escrito ${otro}:\n${bloqueOtro(mensajes).map(m => '«' + tapar(m.texto).slice(0, 500).replace(/\n+/g, ' / ') + '»').join('\n')}`,
+      `Propón tres respuestas distintas de ${yo} a eso que ha escrito ${otro}. Contesta a su pregunta o comentario concreto. Los mensajes anteriores de ${yo} son solo contexto: no los repitas, no los resumas y no hables de ellos como si fueran de ${otro}.`
     ].filter(Boolean).join('\n\n');
   }
   globalThis.RespuestasNucleo = Object.freeze({
     NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES,
     esc, limpio, primero, tapar, telefono, visible, leer, guardar, claveFicha,
     estiloVacio, aprender, detectarDatos, clasificar, CUERPOS, plantillas, correoAutocandidatura, aHTML, sinMarcas,
-    prepararFrase, sumarFrase, cosechar, importarTexto, K_DOC, idDoc, cargarDocEnFrases, barajar, ESQUEMA, SISTEMA, peticionIA
+    bloqueOtro, prepararFrase, sumarFrase, cosechar, importarTexto, K_DOC, idDoc, cargarDocEnFrases, seccionesDoc, relevantes, barajar, ESQUEMA, SISTEMA, peticionIA
   });
 })();

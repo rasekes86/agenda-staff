@@ -63,7 +63,7 @@ const PAGES = {
    <div class="message-in"><span>Carlos Director</span><div class="copyable-text" data-pre-plain-text="[16:45, 4/12/2026] Carlos Director: "><div role="button" aria-label="Mensaje citado"><span dir="auto">Tú</span><span class="quoted-mention selectable-text">okay, muchas gracias, disfrutad la fiesta jeje</span></div><span class="selectable-text">Lo siento, al final no puedo ir el sábado, estoy malo</span><span>16:45</span></div></div>
    <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
   'https://mail.google.com/mail/u/0/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
-   <div role="main"><div data-message-id="#msg-1"><span email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="ii gt">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?<br><br>Gracias. Saludos!<br><br>Carlos Ruiz<br>Gestor de nada<br>M. 600 111 222</div></div></div>
+   <div role="main"><div data-message-id="#msg-1"><span email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="ii gt">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?<br><br><p><i>“Es responsabilidad del cliente facilitar el listado de los trabajadores. <b>Workout Events no se hará responsable</b>”.</i></p><div class="gmail_signature"><img src="x.png" alt="Personal de Guardia"></div>Carlos Ruiz<br>Gestor de nada<br>carlos.ruiz@example.com<br>M. 600 111 222</div></div></div>
    <div id="box" contenteditable="true" role="textbox" g_editable="true"></div><button id="send">Enviar</button>${SEND}`,
   'https://mail.google.com/mail/u/1/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
    <div role="main"><div data-message-id="#msg-2"><span email="iker.perez@example.com" name="Iker Pérez">Iker Pérez</span><div class="ii gt">Buenas tardes, os escribo porque me gustaría formar parte de vuestro equipo.</div><span class="aV3">CV Iker Pérez.pdf</span></div></div>
@@ -100,7 +100,7 @@ async function probar(conIA) {
     args: [`--disable-extensions-except=${ROOT}`, `--load-extension=${ROOT}`]
   });
   if (conIA) await ctx.addInitScript(`(${STUB})()`);
-  await ctx.route('https://docs.google.com/document/d/*/export*', r => r.fulfill({ contentType: 'text/plain; charset=utf-8', body: '\uFEFFBaja:\n\nNo pasa nada, {nombre}. Cuídate mucho y cuando estés mejor me dices para el próximo 💪\n\nDocumentos:\n\nHola {nombre}! Recuerda bajarte la app de Workout y registrarte: https://play.google.com/store/apps/details?id=com.workoutevents.employees' }));
+  await ctx.route('https://docs.google.com/document/d/*/export*', r => r.fulfill({ contentType: 'text/plain; charset=utf-8', body: '\uFEFFBAJA\nNo pasa nada, {nombre}. Cuídate mucho y cuando estés mejor me dices para el próximo 💪\n\n1 A / 2 A / 3 B / 4 A\n------------------\n\nEVENTO PASADO\nEl evento ya pasó./////////// El equipo para este evento ya está completado ///////////// Si estás interesado en este tipo de eventos, bájate la APP de Workout y regístrate.\n\nNÓMINAS\nHola {nombre}! Las nóminas las descargas desde la app, en Mis nóminas.' }));
   for (const host of new Set(Object.keys(PAGES).map(u => new URL(u).origin))) await ctx.route(host + '/**', r => r.fulfill({ contentType: 'text/html', body: PAGES[r.request().url()] || PAGES[Object.keys(PAGES).find(u => u.startsWith(host))] }));
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
   const id = new URL(sw.url()).host;
@@ -110,7 +110,7 @@ async function probar(conIA) {
   await panel.goto(`chrome-extension://${id}/respuestas-panel.html`);
   await panel.locator('#iaTxt').filter({ hasNotText: 'Comprobando' }).waitFor({ state: 'attached', timeout: 10000 });
   const estado = await panel.locator('#iaTxt').textContent();
-  assert.ok(conIA ? /activa/.test(estado) : /no tiene|no cumple/.test(estado), 'estado IA = ' + estado);
+  assert.ok(conIA ? /activa/.test(estado) : /Sin IA|no puede/.test(estado), 'estado IA = ' + estado);
   for (const url of Object.keys(PAGES)) {
     const p = await ctx.newPage();
     p.on('pageerror', e => errores.push(url + ': ' + e.message));
@@ -122,9 +122,9 @@ async function probar(conIA) {
     assert.ok(await panel.isVisible('#respuestasIA'), url + ': el desplegable aparece en esta web');
     assert.ok(/WhatsApp|Gmail|Chatwoot/.test(await panel.locator('.ria-canal').innerText()), url + ': nombre del canal');
     if (!(await panel.evaluate(() => document.querySelector('#respuestasIA details').open))) await panel.click('#respuestasIA summary');
-    await panel.waitForSelector('.sg', { timeout: 15000 }).catch(async e => { console.log('FALLA', url, errores, await panel.locator('#respuestasIA').innerText().catch(() => ''), await panel.locator('#res').innerHTML()); throw e; });
+    await panel.waitForSelector('#res .sg', { timeout: 15000 }).catch(async e => { console.log('FALLA', url, errores, await panel.locator('#respuestasIA').innerText().catch(() => ''), await panel.locator('#res').innerHTML()); throw e; });
     await panel.waitForTimeout(1300); // las propuestas no deben borrarse solas
-    assert.equal(await panel.locator('.sg').count(), 3, url + ': tres propuestas');
+    assert.equal(await panel.locator('#res .sg').count(), 3, url + ': tres propuestas');
     const res = await panel.locator('#res').innerText();
     const propias = !conIA && url.endsWith('/conversations/1');
     const autocand = url.endsWith('/mail/u/1/');
@@ -138,15 +138,19 @@ async function probar(conIA) {
     if (!conIA && url.endsWith('/v3')) assert.ok(/Cambio de disponibilidad/.test(res) && /No disponible\s+sábado/.test(res), 'lee WhatsApp por posición: ' + res);
     if (url.endsWith('/v4')) assert.ok(/Carlos Director · en STAFF DELEGACIONES/.test(conv) && (conIA || /no puedo ir el sábado/.test(conv)) && !/okay|fiesta/.test(conv), 'grupo: quién escribe y sin la cita: ' + conv);
     if (!conIA && url.endsWith('/v4')) assert.ok(/Baja para un evento/.test(res) && !/okay|fiesta/.test(res), 'grupo: propuestas del último mensaje: ' + res);
-    if (url.endsWith('/mail/u/0/')) assert.ok(!/600 111 222|Gestor/.test(conv), 'Gmail sin firma: ' + conv);
+    if (url.endsWith('/mail/u/0/')) assert.ok(!/600 111 222|Gestor|responsabilidad|responsable/.test(conv) && /seguridad social/.test(conv), 'Gmail sin firma ni aviso legal: ' + conv);
     if (url.endsWith('/conversations/2')) assert.ok(/Marta Gil/.test(conv) && !/Conversaciones|Dec 4/.test(conv), 'Chatwoot: nombre de la cabecera y sin hora: ' + conv);
     if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);
     if (propias) {
       assert.ok(/Tranquila Andrés, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo de otro chat: ' + res);
-      assert.ok(/No pasa nada, Andrés/.test(res), 'usa el documento de Chatwoot: ' + res);
+      assert.ok(/No pasa nada, Andrés/.test(res) && !/\/\/\/|1 A \//.test(res), 'usa el documento de Chatwoot (sin barras ni trozos sueltos): ' + res);
+      await panel.click('#docBuscar summary');
+      await panel.fill('#docQ', 'nómina');
+      assert.ok(/Mis nóminas/.test(await panel.locator('#docLista').innerText()), 'buscador del documento');
     }
     if (!conIA && url.endsWith('/conversations/2')) {
       assert.ok(!/Tranquila Marta|A ti guapa/.test(res), 'no propone lo que ya está escrito en el chat: ' + res);
+      await panel.click('#ajustes summary');
       await panel.click('#docDet summary');
       await panel.fill('#docUrl', 'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit?tab=t.0');
       await panel.click('#docVincular');
@@ -155,7 +159,7 @@ async function probar(conIA) {
       await panel.fill('#fPegar', 'Documentos:\n\nHola {nombre}! Pásame foto del DNI por las dos caras cuando puedas porfa 🙏\n\n- Recibido!! Mil gracias, ya te tengo todo 😊');
       await panel.click('#fImportar');
       await panel.waitForTimeout(300);
-      assert.ok(/Frases del equipo · \d+ guardadas/.test(await panel.locator('#estilo').innerText()), 'muestra las frases guardadas');
+      assert.ok(/Frases aprendidas · \d+ guardadas/.test(await panel.locator('#estilo').innerText()), 'muestra las frases guardadas');
     }
     await panel.click('[data-usar="0"]');
     await p.waitForFunction(() => document.getElementById('box').innerText.length > 10, null, { timeout: 5000 });
@@ -172,6 +176,7 @@ async function probar(conIA) {
     await p.waitForTimeout(1500);
     assert.equal(await p.locator('.sent').count(), 1);
     await panel.bringToFront();
+    if (!(await panel.isVisible('#nota'))) await panel.click('#ficha summary');
     await panel.fill('#nota', 'Prefiere que la llamen por la tarde');
     await panel.click('#addNota');
     await panel.waitForTimeout(300);

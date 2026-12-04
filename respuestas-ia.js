@@ -77,13 +77,33 @@
 
   // Quita las líneas de fecha y hora que Chatwoot pone dentro de la burbuja («Dec 4, 1:12 PM»).
   const sinHora = t => limpio(t || '').split('\n').filter(l => !/^\s*((\d{1,2}\s+\w{3,5}\.?|\w{3,5}\.?\s+\d{1,2}),?\s+)?\d{1,2}:\d{2}(\s*[AaPp]\.?\s*[Mm]\.?)?\s*$/.test(l)).join('\n').trim();
-  // Correo: solo lo escrito, sin la firma ni el correo anterior citado.
+  // Correo: solo lo que escribe la persona. Fuera firmas, logos, avisos legales y el correo anterior citado.
+  const AVISO_LEGAL = /(responsabilidad del cliente|no se har[aá] responsable|aviso legal|confidencial|protecci[oó]n de datos|\bLOPD\b|\bRGPD\b|reglamento general|destinatario|privileged|disclaimer|imprim(ir|a) este (correo|mensaje)|medio ambiente)/i;
+  function textoCorreo(cuerpo) {
+    if (!cuerpo) return '';
+    const copia = cuerpo.cloneNode(true);
+    copia.querySelectorAll('.gmail_signature, [data-smartmail="gmail_signature"], .gmail_quote, blockquote, img, table, .yj6qo, .adL').forEach(e => e.remove());
+    // Párrafos de aviso legal (suelen ir en cursiva o letra pequeña)
+    // Se quita el elemento más pequeño que contiene el aviso (no el bloque que también lleva el mensaje).
+    [...copia.querySelectorAll('p, div, span, i, em, font, b, strong')].reverse().forEach(e => {
+      if (!e.isConnected || !AVISO_LEGAL.test(e.textContent || '')) return;
+      if ([...e.children].some(h => AVISO_LEGAL.test(h.textContent || ''))) return;
+      e.remove();
+    });
+    return copia.innerText || copia.textContent || '';
+  }
   function sinFirma(t) {
-    const lineas = limpio(t || '').split('\n');
+    const lineas = limpio(t || '').split('\n').filter(l => !AVISO_LEGAL.test(l));
     const out = [];
     for (const l of lineas) {
       const x = l.trim();
       if (/^(--\s*|_{5,}|-{5,}.*|El .{3,80} escribió:|On .{3,80} wrote:|De: .+|From: .+|Enviado desde mi .+)$/i.test(x)) break;
+      // Datos de contacto de la firma: correo, «M. 600…», «T. 913…»
+      if (/[\w.+-]+@[\w-]+\.\w+/.test(x) || /^(M|T|Tel|Tlf|Telf|Móvil|Movil|Fijo)\.?\s*:?\s*\+?\d/i.test(x)) {
+        // Quita también el nombre y el cargo que van justo encima.
+        while (out.length && out[out.length - 1].trim() && out[out.length - 1].trim().length < 60) out.pop();
+        break;
+      }
       out.push(l);
       if (out.some(o => o.trim()) && /^(gracias[.,!]?\s*)?(saludos|un saludo|un abrazo|atentamente|besos|cordialmente)\b.{0,25}$/i.test(x)) break;
     }
@@ -153,7 +173,7 @@
           const cuerpo = m.querySelector('.a3s, .ii.gt, div[dir="ltr"], div[dir="auto"]');
           // Nombres de los adjuntos (p. ej. «CV Iker.pdf»): ayudan a reconocer una autocandidatura.
           const adjuntos = [...new Set([...m.querySelectorAll('.aV3, .aQA span[title], [download_url]')].map(a => limpio(a.getAttribute('title') || a.textContent || (a.getAttribute('download_url') || '').split(':')[1] || '')).filter(x => x && x.length < 120))];
-          const texto = (sinFirma(cuerpo?.innerText).slice(0, 3000) + (adjuntos.length ? '\n[Adjunto: ' + adjuntos.join(', ') + ']' : '')).trim();
+          const texto = (sinFirma(textoCorreo(cuerpo)).slice(0, 3000) + (adjuntos.length ? '\n[Adjunto: ' + adjuntos.join(', ') + ']' : '')).trim();
           return texto ? { rol: yo && correo === yo ? 'equipo' : 'candidato', autor: limpio(r?.getAttribute('name') || ''), texto } : null;
         }).filter(Boolean);
         if (out.length || zona === document) return out;
