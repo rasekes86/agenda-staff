@@ -10,6 +10,11 @@ on:
     paths:
       - 'android-movil/**'
       - '.github/workflows/build-android-movil.yml'
+  # En los pull requests solo se comprueba que compila (sin publicar).
+  pull_request:
+    paths:
+      - 'android-movil/**'
+      - '.github/workflows/build-android-movil.yml'
 
 permissions:
   contents: write
@@ -55,6 +60,7 @@ jobs:
           path: agenda-staff-movil.apk
           if-no-files-found: error
       - name: Publish APK in release "app-movil"
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
