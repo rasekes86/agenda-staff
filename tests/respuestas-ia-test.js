@@ -50,6 +50,15 @@ const PAGES = {
   'https://chatwoot.workout-events.net/app/accounts/1/conversations/1': `${BASE}
    <div class="conversation-header"><span class="user--name">Andrés López</span></div><a href="tel:+34 612 345 678">+34 612 345 678</a>
    <ul class="conversation-panel"><li class="left"><div class="message-text__wrap">La conversación fue marcada por Eguzkiñe</div></li><li class="left"><div class="message-text__wrap">Lo siento mucho pero no voy a poder ir al evento del domingo, estoy con fiebre</div></li></ul>
+   <div class="reply-box"><div id="box" class="ProseMirror" contenteditable="true"></div></div><button id="send">Enviar</button>${SEND}`,
+  'https://chatwoot.workout-events.net/app/accounts/1/conversations/2': `${BASE}
+   <div class="conversation-header"><span class="user--name">Marta Gil</span></div><a href="tel:+34 699 111 222">+34 699 111 222</a>
+   <ul class="conversation-panel">
+    <li class="left"><div class="message-text__wrap">Hola, mañana no puedo ir, estoy con fiebre</div></li>
+    <li class="right"><div class="message-text__wrap">Tranquila Marta, recupérate que lo primero es la salud 💪 Ya busco a alguien que te cubra.</div></li>
+    <li class="left"><div class="message-text__wrap">Gracias!!</div></li>
+    <li class="right"><div class="message-text__wrap">A ti guapa</div></li>
+    <li class="left"><div class="message-text__wrap">Al final tampoco podré ir el sábado, sigo mala</div></li></ul>
    <div class="reply-box"><div id="box" class="ProseMirror" contenteditable="true"></div></div><button id="send">Enviar</button>${SEND}`
 };
 
@@ -86,7 +95,17 @@ async function probar(conIA) {
     await p.waitForTimeout(1300); // las propuestas no deben borrarse solas
     assert.equal(await p.locator('#agenda-respuestas-ia .sg').count(), 3, url + ': tres propuestas');
     const res = await p.locator('#agenda-respuestas-ia #res').innerText();
-    assert.ok(res.includes(conIA ? 'IA de Chrome' : 'Respuestas tipo'), url + ': origen de las propuestas');
+    const propias = !conIA && url.endsWith('/conversations/2');
+    assert.ok(conIA ? res.includes('IA de Chrome') : propias ? res.includes('Con vuestras frases') : /Respuestas tipo|Con vuestras frases/.test(res), url + ': origen de las propuestas');
+    if (propias) {
+      assert.ok(/Tranquila Marta, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo: ' + res);
+      assert.ok(!/A ti guapa/.test(res), 'no repite lo último que ya se dijo');
+      await p.click('#agenda-respuestas-ia #estilo #frasesDet summary');
+      await p.fill('#agenda-respuestas-ia #fPegar', 'Documentos:\n\nHola {nombre}! Pásame foto del DNI por las dos caras cuando puedas porfa 🙏\n\n- Recibido!! Mil gracias, ya te tengo todo 😊');
+      await p.click('#agenda-respuestas-ia #fImportar');
+      await p.waitForTimeout(300);
+      assert.ok(/Frases del equipo · \d+ guardadas/.test(await p.locator('#agenda-respuestas-ia #estilo').innerText()), 'muestra las frases guardadas');
+    }
     const conv = await p.locator('#agenda-respuestas-ia #conv').innerText();
     assert.ok(!/no encuentro/i.test(conv), url + ': lee la conversación');
     if (!conIA && url.includes('chatwoot')) assert.ok(/Baja para un evento/.test(res), 'clasifica la baja y salta el aviso del sistema: ' + res);
@@ -111,7 +130,11 @@ async function probar(conIA) {
     console.log('OK', conIA ? 'IA de Chrome' : 'respuestas tipo', '·', new URL(url).hostname);
   }
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
-  const est = await sw.evaluate(() => chrome.storage.local.get(['respuestasIA.estilo', 'respuestasIA.fichas']));
+  const est = await sw.evaluate(() => chrome.storage.local.get(['respuestasIA.estilo', 'respuestasIA.fichas', 'respuestasIA.frases']));
+  const fr = est['respuestasIA.frases'] || {};
+  assert.ok((fr.baja || []).some(f => f.t.startsWith('Tranquila {nombre}, recupérate')), 'guarda la frase con {nombre}: ' + JSON.stringify(fr.baja));
+  assert.ok(!JSON.stringify(fr).includes('Marta'), 'no guarda nombres');
+  if (!conIA) assert.equal((fr.documentos || []).filter(f => /Pásame foto del DNI|Recibido!! Mil gracias/.test(f.t)).length, 2, 'importa frases pegadas: ' + JSON.stringify(fr.documentos));
   assert.equal(est['respuestasIA.estilo'].despedida, 'Besos, Évora', 'aprende la despedida retocada');
   assert.ok(est['respuestasIA.fichas']['tel:+34612345678'], 'ficha de Chatwoot por teléfono');
   assert.ok(est['respuestasIA.fichas']['mail:carlos.ruiz@example.com'], 'ficha de Gmail por correo');

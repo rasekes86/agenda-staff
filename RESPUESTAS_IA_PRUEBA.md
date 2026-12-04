@@ -20,6 +20,15 @@ Todo es **gratuito**: no hay claves de pago, no hay servidor de IA y las convers
    - Requisitos: Chrome de escritorio (Windows 10/11, macOS 13+, Linux o Chromebook Plus), 16 GB de RAM y 4 núcleos, o tarjeta gráfica con más de 4 GB; unos 22 GB libres en disco.
    - Si no se cumplen, se usan las respuestas tipo sin que nadie tenga que hacer nada.
 
+## Frases del equipo (vuestro tono, sin IA)
+
+- Al proponer, la extensión mira la conversación abierta y guarda cada respuesta que el equipo dio al candidato, agrupada por tipo de mensaje (baja, cambio, documentos, interesado, cierre, general).
+- Lo que envías tú también se guarda como frase.
+- Las propuestas salen primero con esas frases («Con vuestras frases»); las respuestas tipo solo rellenan huecos.
+- Se guardan sin datos personales: el nombre del candidato pasa a `{nombre}` y se descartan frases con DNI, teléfono, cuenta, correo o enlaces.
+- En «Frases del equipo» se pueden pegar las respuestas habituales del equipo: una por bloque, separadas por una línea en blanco. Un título como «Baja:» o «Documentos:» indica para qué son.
+- Si el ordenador tiene la IA de Chrome, recibe esas frases como ejemplo del tono.
+
 ## «Cómo hablo» (estilo de cada persona)
 
 Cada persona configura su estilo en su Chrome, dentro del panel:

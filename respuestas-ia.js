@@ -233,7 +233,7 @@
   }
 
   // ---------- estilo de la persona y aprendizaje ----------
-  let nombreActual = '';
+  let nombreActual = '', tipoActual = '', nombreCompletoActual = '';
   const estiloVacio = () => ({ saludo: '', despedida: '', emojis: null, breve: false, notas: '', aprendido: [], ejemplos: [] });
   function aprender(estilo, original, enviado) {
     const nuevos = [];
@@ -275,6 +275,8 @@
         const estilo = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
         const nuevos = ultimo.trim() !== original.trim() ? aprender(estilo, original, ultimo) : (estilo.ejemplos = [...estilo.ejemplos, ultimo].slice(-8), []);
         await guardar(K_ESTILO, estilo);
+        // Lo que envías también queda como frase del equipo para este tipo de mensaje.
+        if (tipoActual) { const fr = await leer(K_FRASES, {}); if (sumarFrase(fr, tipoActual, prepararFrase(ultimo, nombreCompletoActual), 2)) await guardar(K_FRASES, fr); }
         if (nuevos.length) aviso('Aprendido de tu retoque: ' + nuevos.join(' · '));
         pintarEstilo();
       }, 500)
@@ -320,33 +322,125 @@
 
   const CUERPOS = {
     interesado: ['Candidato interesado', [
-      ['Pregunta días', '¿Qué días tienes libres? Así te propongo lo que mejor te encaje.'],
-      ['Llamada', '¿Te viene bien que te llamemos y te contamos lo que tenemos?'],
-      ['Lo apunta', 'Te apuntamos como disponible y te escribimos en cuanto cerremos turnos.']]],
+      ['Pregunta días', '¡Qué bien que te animes! Cuéntame qué días tienes libres y te digo lo que tenemos que te pueda encajar.'],
+      ['Llamada', '¡Genial! ¿Te va bien que te llame un momento y te cuento los eventos que tenemos ahora?'],
+      ['Lo apunta', '¡Perfecto! Te apunto como disponible y en cuanto cerremos turnos te escribo con todos los detalles.']]],
     documentos: ['Duda sobre documentos', [
-      ['Explica', 'Para el alta necesitamos el DNI por las dos caras, el número de la Seguridad Social y el número de cuenta. Puedes mandarlo por aquí. El número de la Seguridad Social se puede pedir online en Importass.'],
-      ['Revisa', 'Lo reviso y te digo qué falta exactamente.'],
-      ['Confirma', 'Lo hemos recibido, gracias. Te avisamos si falta algo.']]],
+      ['Explica', 'Para darte de alta necesito: foto del DNI por las dos caras, tu número de la Seguridad Social y el número de cuenta. Me lo puedes mandar por aquí mismo. Si no tienes el número de la Seguridad Social, se pide online en Importass en un momento.'],
+      ['Revisa', 'Dame un segundo que lo reviso y te digo exactamente qué falta.'],
+      ['Confirma', '¡Recibido, mil gracias! Si falta algo te aviso, pero en principio ya lo tienes todo.']]],
     cambio: ['Cambio de disponibilidad', [
-      ['Lo arregla', 'Gracias por avisar con tiempo. Lo cambiamos sin problema.'],
-      ['Confirma', 'Entendido, lo dejamos actualizado. ¿Te mantenemos en el resto de turnos?'],
-      ['Sustituto', 'Gracias por avisar. ¿Conoces a alguien que pudiera cubrir ese día?']]],
+      ['Lo arregla', 'Mil gracias por avisar con tiempo, de verdad que se agradece. Lo cambio sin problema.'],
+      ['Confirma', '¡Hecho! Ya lo tienes actualizado. ¿El resto de turnos los mantenemos igual?'],
+      ['Sustituto', 'Gracias por avisar. Por cierto, ¿conoces a alguien que pudiera cubrir ese día? Nos harías un favor enorme.']]],
     baja: ['Baja para un evento', [
-      ['Cuida', 'Gracias por avisar. Te quitamos de ese turno y que te mejores.'],
-      ['Sustituto', 'Lo dejamos anotado y buscamos quién te cubra. ¡Que te mejores!'],
-      ['Próximos', 'Sin problema. Avísanos cuando vuelvas a estar disponible y te tenemos en cuenta.']]],
+      ['Cuida', 'Gracias por avisar. No te preocupes, te quito de ese turno. Lo primero es que te recuperes, cuídate mucho.'],
+      ['Sustituto', 'Sin problema, ya buscamos a alguien que te cubra. ¡Que te mejores pronto!'],
+      ['Próximos', 'Vale, lo dejo anotado. Cuando vuelvas a estar disponible me escribes y te tenemos en cuenta para lo próximo.']]],
     cierre: ['Cierre', [
-      ['Cierra', '¡A ti!'],
-      ['Recuerda', 'Cualquier cosa, nos escribes por aquí.'],
-      ['Próximos', 'Te tenemos en cuenta para los próximos eventos.']]],
+      ['Cierra', '¡Gracias a ti!'],
+      ['Recuerda', 'Cualquier cosa que necesites, me escribes por aquí.'],
+      ['Próximos', '¡Genial! Te tenemos en cuenta para los próximos eventos.']]],
     general: ['Consulta general', [
-      ['Cercana', 'Gracias por escribir. Lo miro y te digo algo en un rato.'],
-      ['Pide detalle', '¿Me das un poco más de detalle para ayudarte mejor?'],
-      ['Llamada', '¿Te viene bien que te llame y lo vemos?']]]
+      ['Cercana', '¡Gracias por escribir! Lo miro y en un ratito te digo algo.'],
+      ['Pide detalle', '¿Me cuentas un poco más para poder ayudarte mejor?'],
+      ['Llamada', '¿Te va bien que te llame un momento y lo vemos?']]]
   };
   const EMOJI = { interesado: ' 🙌', documentos: ' 👍', cambio: ' 😊', baja: ' 💪', cierre: ' 😊', general: ' 😊' };
 
-  function plantillas(texto, nombre, estilo, ficha = {}) {
+  // ---------- frases reales del equipo (se aprenden de lo que ya respondéis) ----------
+  // Cada vez que se lee una conversación, las respuestas del equipo se guardan
+  // según el tipo de mensaje del candidato al que contestaban. Así las propuestas
+  // salen con vuestras palabras. Se guardan sin datos personales y con {nombre}.
+  const K_FRASES = 'respuestasIA.frases';
+  const MAX_FRASES = 20;
+  const SEÑALES_RESPUESTA = {
+    baja: [/mejor[eé]s|recup[eé]r|cu[ií]date|te quit/, /cubr/, /baja\b|no te preocupes/],
+    documentos: [/\bdni\b|\bnie\b/, /seguridad social|n[uú]mero de cuenta|iban|importass/, /document|contrato|n[oó]mina|\balta\b|recibid/],
+    cambio: [/cambi|actualiz|modific/, /gracias por avisar/, /resto de turnos/],
+    interesado: [/disponib|qu[eé] d[ií]as|libres?\b/, /evento|turno|apunt|feria|congreso/, /te (llamo|llamamos)|te cuento/],
+    cierre: [/^(?:¡?(?:a ti|gracias a ti|de nada|nada|perfecto|genial|vale|ok)[\s!.,👍😊🙏]*)+$/iu, /cualquier cosa/]
+  };
+  function clasificarRespuesta(t) {
+    let mejor = 'general', max = 0;
+    for (const [tipo, res] of Object.entries(SEÑALES_RESPUESTA)) {
+      const n = res.filter(r => r.test(t)).length;
+      if (n > max) { max = n; mejor = tipo; }
+    }
+    return mejor;
+  }
+  const normal = t => t.toLowerCase().replace(/\{nombre\}/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function prepararFrase(texto, nombreCompleto) {
+    let t = tapar(String(texto || '')).trim();
+    if (t.length < 8 || t.length > 700) return '';
+    if (/\[(dni|nie|iban|correo|tel)/i.test(t)) return '';
+    if (/https?:\/\//.test(t)) return '';
+    const partes = String(nombreCompleto || '').split(/\s+/).filter(x => x.length > 2 && !/[\d+@]/.test(x));
+    const escRe = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (partes.length) t = t.replace(new RegExp(partes.map(escRe).join('\\s+'), 'gi'), '{nombre}');
+    if (partes[0]) t = t.replace(new RegExp(`(^|[^\\p{L}])${escRe(partes[0])}(?![\\p{L}])`, 'giu'), '$1{nombre}');
+    return t;
+  }
+  function sumarFrase(frases, tipo, texto, peso = 1) {
+    if (!texto) return false;
+    const lista = frases[tipo] || (frases[tipo] = []);
+    const k = normal(texto);
+    if (!k) return false;
+    const ya = lista.find(f => normal(f.t) === k);
+    if (ya) { ya.n += peso; ya.f = Date.now(); return false; }
+    lista.push({ t: texto, n: peso, f: Date.now() });
+    lista.sort((x, y) => y.n - x.n || y.f - x.f);
+    frases[tipo] = lista.slice(0, MAX_FRASES);
+    return true;
+  }
+  // De una conversación leída: cada respuesta del equipo, con el mensaje del candidato al que contesta.
+  function paresDeConversacion(mensajes) {
+    const pares = [];
+    let previo = '';
+    for (const m of mensajes) {
+      if (m.rol === 'candidato') previo = previo ? previo + ' ' + m.texto : m.texto;
+      else if (previo) { pares.push({ pregunta: previo, respuesta: m.texto }); previo = ''; }
+    }
+    return pares;
+  }
+  async function cosechar(mensajes, nombreCompleto) {
+    const pares = paresDeConversacion(mensajes);
+    if (!pares.length) return 0;
+    const frases = await leer(K_FRASES, {});
+    let nuevas = 0;
+    for (const { pregunta, respuesta } of pares) {
+      const t = prepararFrase(respuesta, nombreCompleto);
+      if (t && sumarFrase(frases, clasificar(pregunta.toLowerCase()), t)) nuevas++;
+    }
+    await guardar(K_FRASES, frases);
+    return nuevas;
+  }
+  // Pegar de golpe las respuestas habituales (por ejemplo, de un documento del equipo).
+  // Un bloque por respuesta, separados por una línea en blanco. Un título como «Baja:» o «# Documentos» fija el tipo.
+  const TITULOS = { baja: /baja|enferm|cancel/, documentos: /document|alta|dni|papeles/, cambio: /cambio|modific/, interesado: /interes|disponib|oferta|nuevo|candidat/, cierre: /cierre|despedid|gracias/, general: /general|otras|varios/ };
+  function importarTexto(texto, frases) {
+    let tipoFijo = '', n = 0;
+    for (const bloque of String(texto).replace(/\r/g, '').split(/\n\s*\n/)) {
+      let b = bloque.trim();
+      if (!b) continue;
+      const titulo = b.match(/^(?:#+\s*|[-*•]\s*)?([^\n:]{2,40}):?\s*(?:\n|$)/);
+      if (titulo && (b.startsWith('#') || /:\s*(\n|$)/.test(b.split('\n')[0]) || !b.includes('\n') && b.length < 30)) {
+        const tt = titulo[1].toLowerCase();
+        const tipo = Object.keys(TITULOS).find(k => TITULOS[k].test(tt));
+        if (tipo) { tipoFijo = tipo; b = b.slice(titulo[0].length).trim(); if (!b) continue; }
+      }
+      b = b.replace(/^[-*•]\s+/, '').replace(/^["“«](.*)["”»]$/s, '$1');
+      const t = prepararFrase(b, '');
+      if (t && sumarFrase(frases, tipoFijo || clasificarRespuesta(t.toLowerCase()), t, 2)) n++;
+    }
+    return n;
+  }
+  const EMPIEZA_SALUDO = /^\s*(¡?\s*hola|buen[oa]s|hey|ey|holi)/i;
+  function rellenarNombre(t, n) {
+    return n ? t.replace(/\{nombre\}/g, n) : t.replace(/,?\s*\{nombre\}/g, '').replace(/^¡\s*!/, '').trim();
+  }
+
+  function plantillas(texto, nombre, estilo, ficha = {}, frases = {}, yaDicho = '') {
     const tipo = clasificar(texto.toLowerCase());
     const [etiquetaTipo, base] = CUERPOS[tipo];
     const n = nombre || '';
@@ -362,7 +456,14 @@
       if (estilo.emojis) c += EMOJI[tipo];
       return { etiqueta, texto: saludo + c + (despedida ? '\n\n' + despedida : '') };
     });
-    return { tipo: etiquetaTipo, resumen: '', datos: detectarDatos(texto), respuestas };
+    // Primero, como lo soléis decir vosotros; las respuestas tipo solo rellenan huecos.
+    const dicho = normal(yaDicho);
+    const reales = (frases[tipo] || []).filter(f => normal(f.t) !== dicho).slice(0, 3).map(f => {
+      const t = rellenarNombre(f.t, n);
+      return { etiqueta: 'Como soléis responder', propia: true, texto: EMPIEZA_SALUDO.test(t) ? t : saludo + t };
+    });
+    const todas = [...reales, ...respuestas].slice(0, 3);
+    return { tipo: etiquetaTipo, resumen: '', datos: detectarDatos(texto), respuestas: todas, propias: reales.length };
   }
 
   // ---------- IA gratuita de Chrome (si el ordenador la tiene) ----------
@@ -384,13 +485,14 @@ Reglas:
 - Da exactamente tres respuestas con enfoques distintos. "etiqueta" son dos o tres palabras sobre el enfoque.
 - "datos": solo lo que el candidato dice claramente (Disponibilidad, Ciudad, Talla, Vehículo, Documento recibido). Nunca DNI, teléfono ni cuentas.`;
 
-  function peticionIA(contacto, mensajes, estilo, ficha, usuario) {
+  function peticionIA(contacto, mensajes, estilo, ficha, usuario, frasesTipo = []) {
     const lineas = mensajes.slice(-8).map(m => (m.rol === 'candidato' ? 'Candidato' : 'Equipo') + ': ' + tapar(m.texto).slice(0, 600));
     const yo = usuario || 'la persona del equipo';
     return [
       `Canal: ${NOMBRE_CANAL}. Responde: ${yo}.`,
       `Estilo de ${yo}: ${[...estilo.aprendido, estilo.saludo && `saluda con «${estilo.saludo.replace('{nombre}', primero(contacto.nombre))}»`, estilo.despedida && `se despide con «${estilo.despedida}»`, estilo.emojis === false && 'sin emojis', estilo.emojis === true && 'con algún emoji', estilo.breve && 'muy breve', estilo.notas && `instrucciones: ${estilo.notas}`].filter(Boolean).join('; ') || 'cercano y profesional'}.`,
       estilo.ejemplos.length ? `Ejemplos de mensajes de ${yo}:\n${estilo.ejemplos.slice(-3).map(e => '- ' + tapar(e).slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
+      frasesTipo.length ? `Así suele responder el equipo a mensajes parecidos (imita el tono, no copies datos):\n${frasesTipo.slice(0, 4).map(f => '- ' + f.t.slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
       `Candidato: ${primero(contacto.nombre) || 'sin nombre'}.`,
       `Lo que sabe el equipo: ${[...(ficha.notas || []).map(x => x.t), ...Object.entries(ficha.datos || {}).map(([k, v]) => `${k}: ${v}`)].join('; ') || 'nada todavía'}.`,
       `Conversación:\n${lineas.join('\n')}`
@@ -504,6 +606,9 @@ Reglas:
     const e = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
     const { user } = await chrome.storage.local.get('user').catch(() => ({}));
     const abierto = $('estilo').querySelector('details')?.open ? 'open' : '';
+    const frases = await leer(K_FRASES, {});
+    const nFrases = Object.values(frases).reduce((a, l) => a + l.length, 0);
+    const resumenFrases = Object.entries(frases).filter(([, l]) => l.length).map(([k, l]) => `<span class="chip v">${esc((CUERPOS[k] || ['General'])[0])}: ${l.length}</span>`).join('');
     $('estilo').innerHTML = `<details ${abierto}><summary><b>Cómo hablo</b> · ${esc(user?.name || 'tu estilo')}${e.aprendido.length ? ` · ${e.aprendido.length} cosas aprendidas` : ''}</summary><div class="box" style="margin-top:6px">
      <p class="n" style="margin-bottom:6px">Cada persona tiene su estilo en su Chrome. El saludo, la despedida y los emojis se aplican a todas las propuestas; las instrucciones las usa la IA de Chrome.</p>
      <label class="n" style="display:block">Saludo<input type="text" id="eSal" value="${esc(e.saludo)}" placeholder="Ej.: ¡Hola, {nombre}! o Buenos días, {nombre}." maxlength="60"></label>
@@ -512,12 +617,17 @@ Reglas:
      <label class="n" style="display:flex;gap:6px;align-items:center;margin-top:14px"><input type="checkbox" id="eBreve" ${e.breve ? 'checked' : ''}> Muy breve</label></div>
      <label class="n" style="display:block;margin-top:6px">Instrucciones de cómo hablo<textarea id="eNotas" maxlength="400" placeholder="Ej.: Tuteo siempre, cercana, frases cortas. Nunca digo «estimado». Si es su primer evento, le doy la bienvenida.">${esc(e.notas)}</textarea></label>
      ${e.aprendido.length ? `<p class="n" style="margin-top:6px">Aprendido de tus retoques:</p><div class="chips">${e.aprendido.map(a => `<span class="chip v">${esc(a)}</span>`).join('')}</div>` : ''}
-     <div class="row" style="margin-top:8px"><button class="btn pr" id="eGuardar">Guardar</button><button class="btn" id="eOlvidar">Olvidar lo aprendido</button></div></div></details>`;
+     <div class="row" style="margin-top:8px"><button class="btn pr" id="eGuardar">Guardar</button><button class="btn" id="eOlvidar">Olvidar lo aprendido</button></div></div></details>
+     <details id="frasesDet" ${$('estilo').querySelector('#frasesDet')?.open ? 'open' : ''} style="margin-top:8px"><summary><b>Frases del equipo</b> · ${nFrases} guardadas</summary><div class="box" style="margin-top:6px">
+     <p class="n" style="margin-bottom:6px">Las propuestas usan primero lo que el equipo ya responde. Se aprenden solas al abrir conversaciones y al enviar. También puedes pegar vuestras respuestas habituales: una por bloque, separadas por una línea en blanco. Un título como «Baja:» o «Documentos:» indica para qué son.</p>
+     <textarea id="fPegar" maxlength="20000" placeholder="Documentos:&#10;&#10;Hola {nombre}! Para darte de alta necesito foto del DNI por las dos caras...&#10;&#10;Baja:&#10;&#10;No te preocupes, cuídate mucho y nos vemos en el próximo 💪"></textarea>
+     ${resumenFrases ? `<div class="chips" style="margin-top:6px">${resumenFrases}</div>` : ''}
+     <div class="row" style="margin-top:8px"><button class="btn pr" id="fImportar">Añadir frases</button><button class="btn" id="fOlvidar">Borrar frases</button></div></div></details>`;
   }
 
   function pintarPropuestas(r, error) {
     $('res').innerHTML = (error ? `<div class="err">${esc(error)}</div>` : '') + (r ? `
-     <div><div class="chips" style="margin-bottom:6px"><span class="chip">${esc(r.tipo || 'Propuestas')}</span><span class="n">${r.ia ? 'Propuesto por la IA de Chrome' : 'Respuestas tipo'}</span></div>${r.resumen ? `<p style="margin:0 0 8px">${esc(r.resumen)}</p>` : ''}
+     <div><div class="chips" style="margin-bottom:6px"><span class="chip">${esc(r.tipo || 'Propuestas')}</span><span class="n">${r.ia ? 'Propuesto por la IA de Chrome' : r.propias ? 'Con vuestras frases' : 'Respuestas tipo'}</span></div>${r.resumen ? `<p style="margin:0 0 8px">${esc(r.resumen)}</p>` : ''}
      ${(r.respuestas || []).map((x, i) => `<div class="box sg"><div class="lab">${esc(x.etiqueta)}</div><p>${esc(x.texto)}</p><div class="row"><button class="btn pr" data-usar="${i}">Usar esta</button><button class="btn" data-copiar="${i}">Copiar</button></div></div>`).join('')}
      ${r.datos?.length ? `<h3 style="margin-top:4px">Datos detectados</h3><div class="box"><ul class="dat">${r.datos.map((d, i) => `<li><input type="checkbox" id="d${i}" checked><label for="d${i}" style="display:flex;gap:8px"><span>${esc(d.campo)}</span><b>${esc(d.valor)}</b></label></li>`).join('')}</ul><button class="btn" id="guardarDatos" style="margin-top:6px">Guardar en la ficha</button></div>` : ''}
      </div>` : '');
@@ -530,15 +640,19 @@ Reglas:
     const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
     if (!ult) return pintarPropuestas(null, 'No encuentro ningún mensaje del candidato. Abre la conversación o selecciona su texto y vuelve a pulsar.');
     nombreActual = primero(contacto.nombre);
+    nombreCompletoActual = contacto.nombre || '';
+    tipoActual = clasificar(ult.texto.toLowerCase());
     const k = claveFicha(contacto);
     const ficha = (await leer(K_FICHAS, {}))[k] || {};
     const estilo = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
     const { user } = await chrome.storage.local.get('user').catch(() => ({}));
     let r = null, nota = '';
+    await cosechar(mensajes, contacto.nombre);
+    const frases = await leer(K_FRASES, {});
     if (estadoIA === 'available') {
       $('proponer').disabled = true;
       $('res').innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div>';
-      const resp = await pedirIA(SISTEMA, peticionIA(contacto, mensajes, estilo, ficha, user?.name));
+      const resp = await pedirIA(SISTEMA, peticionIA(contacto, mensajes, estilo, ficha, user?.name, frases[tipoActual] || []));
       const v = resp.ok ? resp.resultado : null;
       const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
         .map(x => ({ etiqueta: String(x.etiqueta || 'Propuesta').slice(0, 40), texto: String(x.texto).slice(0, 1200) }));
@@ -547,7 +661,10 @@ Reglas:
       else nota = 'La IA de Chrome no respondió esta vez; te dejo respuestas tipo.';
       $('proponer').disabled = false;
     }
-    if (!r) r = plantillas(ult.texto, nombreActual, estilo, ficha);
+    if (!r) {
+      const yaDicho = [...mensajes].reverse().find(m => m.rol === 'equipo')?.texto || '';
+      r = plantillas(ult.texto, nombreActual, estilo, ficha, frases, prepararFrase(yaDicho, contacto.nombre));
+    }
     ultimo = { clave: k, contacto, propuestas: r };
     pintarPropuestas(r, nota);
   }
@@ -593,6 +710,14 @@ Reglas:
       pintarFicha();
       return;
     }
+    if (t.id === 'fImportar') {
+      const fr = await leer(K_FRASES, {});
+      const n = importarTexto($('fPegar').value, fr);
+      await guardar(K_FRASES, fr);
+      aviso(n ? `Añadidas ${n} frases. Ya salen en las propuestas.` : 'No he encontrado frases nuevas');
+      return pintarEstilo();
+    }
+    if (t.id === 'fOlvidar') { await guardar(K_FRASES, {}); aviso('Frases borradas'); return pintarEstilo(); }
     if (t.id === 'eGuardar' || t.id === 'eOlvidar') {
       const e = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
       if (t.id === 'eOlvidar') { e.aprendido = []; e.ejemplos = []; e.saludo = ''; }
