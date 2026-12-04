@@ -280,6 +280,12 @@
     if (f !== firma) { firma = f; chrome.runtime.sendMessage({ ria: 'cambio', canal: CANAL }).catch(() => {}); }
   }, 1000);
 
+  // Avisar al panel al cargar y al volver a esta pestaña.
+  const hola = () => { if (extensionViva()) chrome.runtime.sendMessage({ ria: 'hola', canal: CANAL }).catch(() => {}); };
+  hola();
+  window.addEventListener('focus', hola);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) hola(); });
+
   // Atajo: Alt+R abre el panel de Agenda Staff con el desplegable de respuestas.
   document.addEventListener('keydown', ev => {
     if (ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.code === 'KeyR' && extensionViva()) { ev.preventDefault(); chrome.runtime.sendMessage({ type: 'RIA_ABRIR_PANEL' }).catch(() => {}); }

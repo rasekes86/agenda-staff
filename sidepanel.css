@@ -4970,3 +4970,4 @@ body {
 .respuestas-ia-dot{background:#3b82f6}
 .respuestas-ia-canal{color:#3b82f6;font-weight:700;font-size:11px}
 .respuestas-ia .ria-cuerpo{max-height:min(560px,70vh);overflow-y:auto}
+.respuestas-ia.ria-fuera .respuestas-ia-canal{color:var(--txt2);font-weight:500}

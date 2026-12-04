@@ -38,7 +38,8 @@
   button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #93c5fd;outline-offset:1px}
   @media(prefers-reduced-motion:reduce){.sk{animation:none}}
   </style>
-  <div class="b">
+  <div class="b" id="fuera" hidden><p class="n">Cuando tengas delante una conversación de WhatsApp Web, un correo de Gmail o una conversación de Chatwoot, aquí salen las respuestas propuestas.</p><p class="n" id="version"></p></div>
+  <div class="b" id="dentro" hidden>
    <div id="conv"></div>
    <div class="row"><button class="btn pr" id="proponer">Proponer respuestas</button><span class="n">Lee solo la conversación abierta.</span></div>
    <div class="ia" id="ia"><i class="dot"></i><span id="iaTxt">Comprobando la IA de Chrome…</span><button class="btn" id="iaActivar" hidden>Activar</button></div>
@@ -99,10 +100,15 @@
   async function buscarPestana() {
     let tab = null;
     try { tab = fija != null ? await chrome.tabs.get(fija) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]; } catch (_) {}
+    if (!tab && fija == null) try { tab = (await chrome.tabs.query({ active: true, lastFocusedWindow: true })).find(t => !String(t.url || '').startsWith('chrome-extension://')); } catch (_) {}
     pestana = tab?.id ?? null;
     canal = canalDe(tab?.url);
-    raiz.hidden = !canal;
-    etiquetaCanal.textContent = canal ? NOMBRES_CANAL[canal] : '';
+    // Si Chrome no deja ver la dirección de la pestaña, se le pregunta al lector de la página.
+    if (!canal && pestana != null && !tab?.url) { try { canal = (await chrome.tabs.sendMessage(pestana, { ria: 'leer' }))?.canal || null; } catch (_) {} }
+    raiz.hidden = false;
+    raiz.classList.toggle('ria-fuera', !canal);
+    etiquetaCanal.textContent = canal ? NOMBRES_CANAL[canal] : 'Abre WhatsApp, Gmail o Chatwoot';
+    $('fuera').hidden = !!canal; $('dentro').hidden = !canal;
     if (!canal) { lectura = null; firma = ''; return; }
     if (detalles.open) await refrescar();
   }
@@ -279,11 +285,15 @@
   chrome.windows?.onFocusChanged?.addListener(() => { if (fija == null) buscarPestana(); });
   chrome.runtime.onMessage.addListener((m, sender) => {
     if (!m || typeof m.ria !== 'string') return;
-    if (m.ria === 'cambio' && sender.tab?.id === pestana && detalles.open) refrescar();
+    if (m.ria === 'cambio' && fija == null && sender.tab?.active && sender.tab.id !== pestana) buscarPestana();
+    else if (m.ria === 'cambio' && sender.tab?.id === pestana && detalles.open) refrescar();
     if (m.ria === 'aprendido' && sender.tab?.id === pestana) { if (m.nuevos?.length) aviso('Aprendido de tu retoque: ' + m.nuevos.join(' · ')); pintarEstilo(); }
     if (m.ria === 'abrir') { detalles.open = true; raiz.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   });
 
+  $('version').textContent = 'Versión ' + (chrome.runtime.getManifest?.().version_name || '');
+  // El lector de cada página avisa al cargar y al volver a ella: si es la pestaña de delante, se actualiza.
+  chrome.runtime.onMessage.addListener((m, sender) => { if (m?.ria === 'hola' && fija == null && sender.tab?.active) buscarPestana(); });
   comprobarIA();
   leer('respuestasIA.desplegado', true).then(si => { detalles.open = !!si; buscarPestana(); });
   // Para pruebas: fijar la pestaña que se lee.

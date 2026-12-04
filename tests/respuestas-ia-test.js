@@ -164,7 +164,7 @@ async function probar(conIA) {
   await ctx.route('https://otra.example.org/**', r => r.fulfill({ contentType: 'text/html', body: 'Otra web' }));
   await otra.goto('https://otra.example.org/');
   await panel.evaluate(async () => RespuestasPanel.fijarPestana((await chrome.tabs.query({})).find(t => t.url === 'https://otra.example.org/').id));
-  assert.ok(!(await panel.isVisible('#respuestasIA')), 'oculto en otras webs');
+  assert.ok(/Abre WhatsApp, Gmail o Chatwoot/.test(await panel.locator('.ria-canal').innerText()) && !(await panel.isVisible('#dentro')), 'en otras webs solo indica dónde funciona');
   const est = await sw.evaluate(() => chrome.storage.local.get(['respuestasIA.estilo', 'respuestasIA.fichas', 'respuestasIA.frases']));
   const fr = est['respuestasIA.frases'] || {};
   assert.ok((fr.baja || []).some(f => f.t.startsWith('Tranquila {nombre}, recupérate')), 'guarda la frase con {nombre}: ' + JSON.stringify(fr.baja));
