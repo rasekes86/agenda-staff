@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="description" content="Agenda Staff en el móvil: agenda y Notas Staff para la guardia.">
+<title>Agenda Staff</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root{--bg:#0f172a;--bg2:#1e293b;--bg3:#263449;--bor:#334155;--txt:#f1f5f9;--txt2:#94a3b8;--red:#E42320;--pri:#3b82f6;--ok:#10b981;--warn:#f59e0b;--danger:#ef4444}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{cursor:pointer}
+  [hidden]{display:none!important}
+  .wrap{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+  /* login */
+  .login{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:32px 22px}
+  .logo{width:64px;height:64px;border-radius:16px;background:var(--red);display:grid;place-items:center;font-size:36px;font-weight:900;font-style:italic;color:#fff;margin:0 auto}
+  .login h1{text-align:center;font-size:22px}
+  .login p{text-align:center;color:var(--txt2);font-size:13px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{font-size:13px;color:var(--txt2)}
+  .input{width:100%;height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--bor);background:var(--bg2)}
+  .input:focus{outline:none;border-color:var(--pri)}
+  .btn{height:46px;border:0;border-radius:10px;background:var(--pri);color:#fff;font-weight:700;padding:0 16px}
+  .btn:disabled{opacity:.55}
+  .btn-red{background:var(--red)}
+  .btn-ghost{background:var(--bg2);border:1px solid var(--bor);color:var(--txt)}
+  .error{color:#fca5a5;font-size:13px;text-align:center;min-height:18px}
+  /* cabecera */
+  header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:var(--bg);border-bottom:1px solid var(--bor)}
+  header .logo{width:32px;height:32px;border-radius:8px;font-size:18px;margin:0}
+  header h1{flex:1;font-size:17px}
+  .avatar{width:34px;height:34px;border-radius:50%;border:0;background:var(--pri);color:#fff;font-weight:800}
+  main{flex:1;padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+  /* pestañas inferiores */
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;background:var(--bg2);border-top:1px solid var(--bor);padding-bottom:env(safe-area-inset-bottom)}
+  nav .in{display:flex;width:100%;max-width:560px}
+  nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0 10px;border:0;background:none;color:var(--txt2);font-size:11.5px;font-weight:600;position:relative}
+  nav button span{font-size:20px;line-height:1}
+  nav button[aria-selected="true"]{color:var(--txt)}
+  nav button[aria-selected="true"]::before{content:"";position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--red)}
+  .badge{position:absolute;top:5px;left:calc(50% + 8px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--warn);color:#111;font-size:10.5px;font-weight:800;display:grid;place-items:center}
+  /* tarjetas */
+  .section-title{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 10px}
+  .section-title h2{font-size:18px}
+  .day{margin-bottom:14px}
+  .day h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--txt2);margin:0 2px 6px}
+  .day h3 b{color:var(--pri)}
+  .card{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--bor);margin-bottom:8px}
+  .dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px}
+  .card .t{flex:1;min-width:0}
+  .card .t strong{display:block;font-weight:600;word-wrap:break-word}
+  .card .t small{display:block;color:var(--txt2);font-size:12.5px;margin-top:2px}
+  .card.done strong{text-decoration:line-through;color:var(--txt2)}
+  .empty{color:var(--txt2);font-size:13.5px;padding:14px;border:1px dashed var(--bor);border-radius:12px;text-align:center}
+  .chk{flex:none;width:26px;height:26px;border-radius:7px;border:2px solid var(--txt2);background:none;color:#fff;font-weight:900}
+  .done .chk{background:var(--ok);border-color:var(--ok)}
+  .del{flex:none;border:0;background:none;color:var(--txt2);font-size:20px;line-height:1;padding:2px 6px;border-radius:8px}
+  .del.confirm{background:var(--danger);color:#fff;font-size:12px;font-weight:700;padding:6px 8px}
+  .notes-form{display:flex;gap:8px;margin-bottom:6px}
+  .notes-form .input{height:46px}
+  .notes-form .btn{flex:none;width:52px;background:var(--warn);color:#111;font-size:22px}
+  .hint{font-size:11.5px;color:var(--txt2);margin:0 2px 12px}
+  .card.important{border-left:4px solid var(--red);background:rgba(228,35,32,.10)}
+  .card.important strong{font-weight:800}
+  .fab{position:fixed;right:18px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:6;width:56px;height:56px;border-radius:50%;border:0;background:var(--pri);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  /* hoja para añadir evento */
+  .sheet-bg{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+  .sheet{width:100%;max-width:560px;background:var(--bg2);border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+  .sheet h2{font-size:18px}
+  .row{display:flex;gap:10px}
+  .row .field{flex:1}
+  .types{display:flex;gap:8px;flex-wrap:wrap}
+  .types label{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:999px;border:1px solid var(--bor);font-size:13px}
+  .types input{accent-color:var(--pri)}
+  .toggle{display:flex;align-items:center;gap:8px;font-size:14px}
+  .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;background:#020617;border:1px solid var(--bor);padding:10px 14px;border-radius:10px;font-size:13.5px;max-width:90%}
+  .install{display:flex;gap:10px;align-items:center;padding:12px;border-radius:12px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.4);margin-bottom:12px;font-size:13px}
+  .install .btn{height:36px;font-size:13px}
+  .refresh{border:0;background:none;color:var(--txt2);font-size:13px;padding:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Inicio de sesión -->
+  <section id="login" class="login" hidden>
+    <div class="logo" aria-hidden="true">S</div>
+    <h1>Agenda Staff</h1>
+    <p>Entra con tu misma cuenta de la extensión.</p>
+    <form id="loginForm" style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+      <div class="field"><label for="email">Correo</label><input id="email" class="input" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="password">Contraseña</label><input id="password" class="input" type="password" autocomplete="current-password" required></div>
+      <button class="btn btn-red" id="loginBtn" type="submit">Entrar</button>
+      <div class="error" id="loginError" role="alert"></div>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="app" hidden style="display:flex;flex-direction:column;flex:1">
+    <header>
+      <div class="logo" aria-hidden="true">S</div>
+      <h1>Agenda Staff</h1>
+      <button class="refresh" id="refreshBtn" aria-label="Actualizar">↻</button>
+      <button class="avatar" id="avatar" aria-label="Cuenta"></button>
+    </header>
+    <main>
+      <div class="install" id="installBox" hidden>
+        <span style="flex:1">Instala Agenda Staff en tu móvil para abrirla como una app.</span>
+        <button class="btn" id="installBtn">Instalar</button>
+      </div>
+
+      <div id="tab-agenda">
+        <div class="section-title"><h2>Agenda</h2></div>
+        <div id="agendaList"></div>
+      </div>
+
+      <div id="tab-notas" hidden>
+        <div class="section-title"><h2>Notas Staff</h2></div>
+        <form class="notes-form" id="noteForm" autocomplete="off">
+          <input class="input" id="noteInput" maxlength="500" placeholder="Escribe una nota para el equipo…" aria-label="Nueva nota">
+          <button class="btn" aria-label="Añadir nota">+</button>
+        </form>
+        <p class="hint">Se borran a los 7 días. Empieza por <b>IMPORTANTE:</b> para que se quede fija. No pongas DNI ni datos personales.</p>
+        <div id="notesList"></div>
+      </div>
+    </main>
+    <button class="fab" id="fab" aria-label="Añadir evento">+</button>
+    <nav><div class="in" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="agenda"><span>📅</span>Agenda</button>
+      <button role="tab" aria-selected="false" data-tab="notas"><span>📝</span>Notas Staff<em class="badge" id="notesBadge" hidden></em></button>
+    </div></nav>
+  </section>
+</div>
+
+<!-- Añadir evento -->
+<div class="sheet-bg" id="sheet" hidden>
+  <form class="sheet" id="eventForm">
+    <h2>Nuevo evento</h2>
+    <div class="field"><label for="evTitle">Título</label><input class="input" id="evTitle" required maxlength="200"></div>
+    <div class="row">
+      <div class="field"><label for="evDate">Fecha</label><input class="input" id="evDate" type="date" required></div>
+      <div class="field"><label for="evTime">Hora</label><input class="input" id="evTime" type="time"></div>
+    </div>
+    <div class="types" role="radiogroup" aria-label="Tipo">
+      <label><input type="radio" name="evColor" value="#3b82f6" checked> 🔵 Pendiente</label>
+      <label><input type="radio" name="evColor" value="#ef4444"> 🔴 Servicios</label>
+      <label><input type="radio" name="evColor" value="#f59e0b"> 🟠 Entrevista</label>
+    </div>
+    <label class="toggle"><input type="checkbox" id="evPublic"> Visible para todos</label>
+    <div class="row">
+      <button type="button" class="btn btn-ghost" id="evCancel" style="flex:1">Cancelar</button>
+      <button class="btn" style="flex:1">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+const SUPABASE_URL = 'https://iugutcsukxkxlgpkmzxt.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1Z3V0Y3N1a3hreGxncGttenh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzc5OTExMjksImV4cCI6MjA1MzU2NzEyOX0.PpolAzqqXNBOhRlUVzplqkKeGQxzfed4gH377CidVJE';
+const DAYS_AHEAD = 14, NOTE_DAYS = 7;
+const $ = id => document.getElementById(id);
+let session = null, user = null, tab = 'agenda';
+
+/* ---------- utilidades ---------- */
+function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600);}
+function store(){try{return JSON.parse(localStorage.getItem('as_session')||'null');}catch{return null;}}
+function save(s){try{s?localStorage.setItem('as_session',JSON.stringify(s)):localStorage.removeItem('as_session');}catch{}}
+const pad=n=>String(n).padStart(2,'0');
+const isoDate=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const isImportant=t=>/^\s*importante\s*:/i.test(String(t||''));
+const shortName=a=>{const s=String(a||'');return s.includes('@')?s.split('@')[0]:s||'Alguien';};
+function fmtWhen(iso){const d=new Date(iso),n=new Date(),y=new Date();y.setDate(n.getDate()-1);
+  const h=d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+  if(d.toDateString()===n.toDateString())return 'hoy '+h; if(d.toDateString()===y.toDateString())return 'ayer '+h;
+  return d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})+' '+h;}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+
+/* ---------- sesión ---------- */
+function setUser(data){
+  session={access_token:data.access_token,refresh_token:data.refresh_token,expires_at:data.expires_at||Math.floor(Date.now()/1000)+Number(data.expires_in||3600)};
+  const u=data.user||user||{};
+  user={id:u.id,email:u.email,name:u.user_metadata?.name||u.name||(u.email||'').split('@')[0]};
+  save({session,user});
+}
+async function refresh(){
+  if(!session?.refresh_token)throw new Error('Sesión caducada');
+  const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh_token})});
+  if(!r.ok)throw new Error('Sesión caducada');
+  setUser(await r.json());
+}
+async function api(path,opt={}){
+  if(session.expires_at-Date.now()/1000<60)await refresh();
+  const go=()=>fetch(`${SUPABASE_URL}/rest/v1/${path}`,{...opt,headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',...(opt.headers||{})}});
+  let r=await go();
+  if(r.status===401){await refresh();r=await go();}
+  return r;
+}
+async function login(e){
+  e.preventDefault();
+  const btn=$('loginBtn');btn.disabled=true;btn.textContent='Entrando…';$('loginError').textContent='';
+  try{
+    const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error_description||d.msg||d.message||'No se pudo iniciar sesión');
+    setUser(d);$('password').value='';showApp();
+  }catch(err){$('loginError').textContent=err.message==='Invalid login credentials'?'Correo o contraseña incorrectos':err.message;}
+  finally{btn.disabled=false;btn.textContent='Entrar';}
+}
+function logout(){
+  if(!confirm('¿Cerrar sesión en este móvil?'))return;
+  fetch(`${SUPABASE_URL}/auth/v1/logout`,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+session.access_token}}).catch(()=>{});
+  session=user=null;save(null);showLogin();
+}
+
+/* ---------- agenda ---------- */
+async function loadAgenda(){
+  const list=$('agendaList');
+  const from=isoDate(new Date()), toD=new Date();toD.setDate(toD.getDate()+DAYS_AHEAD);
+  try{
+    const q=`calendar_events?select=id,title,date,time,color,completed,user_id,user_name,is_public&or=(user_id.eq.${user.id},is_public.eq.true)&date=gte.${from}&date=lte.${isoDate(toD)}&order=date.asc&order=time.asc`;
+    const r=await api(q);if(!r.ok)throw new Error();
+    const rows=await r.json();
+    list.replaceChildren();
+    if(!rows.length){list.append(el('p','empty','No hay eventos en las próximas dos semanas. Pulsa + para añadir uno.'));return;}
+    const byDay={};rows.forEach(ev=>(byDay[ev.date]=byDay[ev.date]||[]).push(ev));
+    for(const [date,evs] of Object.entries(byDay)){
+      const d=new Date(date+'T12:00:00'),today=isoDate(new Date())===date;
+      const box=el('div','day');const h=el('h3');
+      h.append(today?Object.assign(el('b'),{textContent:'Hoy · '}):'',d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}));
+      box.append(h);
+      for(const ev of evs){
+        const c=el('div','card'+(ev.completed?' done':''));
+        const dot=el('span','dot');dot.style.background=ev.completed?'#86efac':(/^#[0-9a-f]{6}$/i.test(ev.color)?ev.color:'#3b82f6');
+        const t=el('div','t');t.append(el('strong',null,ev.title));
+        const meta=[ev.time?ev.time.slice(0,5):null, ev.user_id!==user.id&&ev.user_name?'por '+ev.user_name:null, ev.is_public?'🌍 público':null].filter(Boolean).join(' · ');
+        if(meta)t.append(el('small',null,meta));
+        c.append(dot,t);
+        if(ev.user_id===user.id){
+          const chk=el('button','chk',ev.completed?'✓':'');chk.setAttribute('aria-label',ev.completed?'Marcar como pendiente':'Marcar como hecho');
+          chk.onclick=async()=>{chk.disabled=true;const r=await api(`calendar_events?id=eq.${encodeURIComponent(ev.id)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({completed:!ev.completed})});if(!r.ok)toast('No se pudo actualizar');loadAgenda();};
+          c.append(chk);
+        }
+        box.append(c);
+      }
+      list.append(box);
+    }
+  }catch{list.replaceChildren(el('p','empty','No se pudo cargar la agenda. Comprueba la conexión y pulsa ↻.'));}
+}
+function openSheet(){$('evDate').value=isoDate(new Date());$('evTime').value='';$('evTitle').value='';$('evPublic').checked=false;$('sheet').hidden=false;setTimeout(()=>$('evTitle').focus(),50);}
+async function saveEvent(e){
+  e.preventDefault();
+  const title=$('evTitle').value.trim();if(!title)return;
+  const body={id:Date.now().toString(36)+Math.random().toString(36).slice(2),title,date:$('evDate').value,time:$('evTime').value||null,description:null,
+    color:document.querySelector('input[name=evColor]:checked').value,completed:false,user_id:user.id,user_name:user.name,is_public:$('evPublic').checked};
+  const r=await api('calendar_events',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(body)});
+  if(!r.ok){toast('No se pudo guardar el evento');return;}
+  $('sheet').hidden=true;toast('Evento guardado');loadAgenda();
+}
+
+/* ---------- Notas Staff ---------- */
+async function loadNotes(){
+  const list=$('notesList');
+  try{
+    const r=await api('notas_staff?select=id,autor,texto,hecho,hecho_por,created_at&order=created_at.desc&limit=200');
+    if(r.status===404){list.replaceChildren(el('p','empty','Notas Staff todavía no está activada en la base de datos.'));$('notesBadge').hidden=true;return;}
+    if(!r.ok)throw new Error();
+    const rows=(await r.json()).filter(n=>isImportant(n.texto)||Date.now()-new Date(n.created_at)<NOTE_DAYS*864e5)
+      .sort((a,b)=>(isImportant(b.texto)-isImportant(a.texto))||(a.hecho-b.hecho)||(new Date(b.created_at)-new Date(a.created_at)));
+    const pending=rows.filter(n=>!n.hecho).length;$('notesBadge').textContent=pending;$('notesBadge').hidden=!pending;
+    list.replaceChildren();
+    if(!rows.length){list.append(el('p','empty','No hay notas. Escribe la primera arriba.'));return;}
+    for(const n of rows){
+      const c=el('div','card'+(n.hecho?' done':'')+(isImportant(n.texto)?' important':''));
+      const chk=el('button','chk',n.hecho?'✓':'');chk.setAttribute('aria-label',(n.hecho?'Desmarcar: ':'Marcar como hecha: ')+n.texto);
+      chk.onclick=async()=>{chk.disabled=true;const r=await api(`notas_staff?id=eq.${n.id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({hecho:!n.hecho,hecho_por:n.hecho?null:user.name})});if(!r.ok)toast('No se pudo actualizar');loadNotes();};
+      const t=el('div','t');t.append(el('strong',null,n.texto),el('small',null,shortName(n.autor)+' · '+fmtWhen(n.created_at)+(n.hecho&&n.hecho_por?' · hecha por '+shortName(n.hecho_por):'')));
+      const del=el('button','del','×');del.setAttribute('aria-label','Borrar nota');
+      del.onclick=async()=>{
+        if(!del.classList.contains('confirm')){del.classList.add('confirm');del.textContent='¿Borrar?';setTimeout(()=>{del.classList.remove('confirm');del.textContent='×';},3000);return;}
+        const r=await api(`notas_staff?id=eq.${n.id}`,{method:'DELETE'});toast(r.ok?'Nota borrada':'No se pudo borrar');loadNotes();
+      };
+      c.append(chk,t,del);list.append(c);
+    }
+  }catch{list.replaceChildren(el('p','empty','No se pudieron cargar las notas. Comprueba la conexión y pulsa ↻.'));}
+}
+async function addNote(e){
+  e.preventDefault();
+  const t=$('noteInput').value.trim();if(!t)return;
+  if(/\b\d{8}[A-Z]\b|\b[XYZ]\d{7}[A-Z]\b/i.test(t)){toast('No incluyas DNI ni NIE en las notas');return;}
+  const r=await api('notas_staff',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({texto:t.slice(0,500),autor:user.name})});
+  if(!r.ok){toast(r.status===404?'Notas Staff todavía no está activada':'No se pudo guardar la nota');return;}
+  $('noteInput').value='';loadNotes();
+}
+
+/* ---------- navegación ---------- */
+function setTab(name){
+  tab=name;
+  document.querySelectorAll('nav [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));
+  $('tab-agenda').hidden=name!=='agenda';$('tab-notas').hidden=name!=='notas';$('fab').hidden=name!=='agenda';
+  name==='agenda'?loadAgenda():loadNotes();
+}
+function showLogin(){$('app').hidden=true;$('login').hidden=false;}
+function showApp(){
+  $('login').hidden=true;$('app').hidden=false;
+  $('avatar').textContent=(user.name||'?').charAt(0).toUpperCase();
+  setTab(location.hash==='#notas'?'notas':'agenda');loadNotes();
+}
+
+/* ---------- instalar como app ---------- */
+let deferredInstall=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('installBox').hidden=false;});
+$('installBtn').onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$('installBox').hidden=true;};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- arranque ---------- */
+$('loginForm').onsubmit=login;
+$('avatar').onclick=logout;
+$('refreshBtn').onclick=()=>{setTab(tab);loadNotes();toast('Actualizado');};
+document.querySelectorAll('nav [data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+$('fab').onclick=openSheet;$('evCancel').onclick=()=>$('sheet').hidden=true;
+$('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').hidden=true;};
+$('eventForm').onsubmit=saveEvent;$('noteForm').onsubmit=addNote;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session){setTab(tab);loadNotes();}});
+const saved=store();
+if(saved?.session?.refresh_token&&saved.user?.id){session=saved.session;user=saved.user;showApp();}else showLogin();
+</script>
+</body>
+</html>
