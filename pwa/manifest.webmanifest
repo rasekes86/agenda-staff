@@ -1,7 +1,7 @@
 {
   "name": "Agenda Staff",
   "short_name": "Agenda Staff",
-  "description": "Agenda Staff de The Workout Group en el móvil: agenda y Notas Staff para la guardia.",
+  "description": "Agenda Staff de The Workout Group en el móvil: editor de PDF, firmas y Notas Staff para la guardia.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
