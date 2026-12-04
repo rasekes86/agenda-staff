@@ -234,7 +234,7 @@
     const input = h('input'); input.type = 'file'; input.accept = 'application/pdf,.pdf'; input.hidden = true; input.id = 'edFile';
     input.onchange = () => input.files[0] && openFile(input.files[0]);
     label.append(input);
-    box.append(label, h('p', 'hint', 'Abre el documento (por ejemplo, el que te llegó por WhatsApp o correo). Si es una plantilla del equipo, se reconocerá sola y podrás rellenar el personal con sus firmas.'));
+    box.append(label, h('p', 'hint', 'Abre el documento (por ejemplo, el que te llegó por WhatsApp o correo). Si es una plantilla del equipo, se reconocerá sola y podrás rellenar el personal con sus firmas.'), h('p', 'hint', '💡 Más rápido: en WhatsApp o en el correo, pulsa Compartir sobre el PDF y elige «Agenda Staff».'));
     root.append(box);
   }
   async function openFile(file) {
@@ -467,8 +467,27 @@
     finally { btn.disabled = false; btn.textContent = '✅ Generar PDF'; }
   }
 
+  // PDF recibido desde el menú "Compartir" de Android (lo guarda el service worker).
+  async function takeShared() {
+    if (!('caches' in window)) return false;
+    try {
+      const cache = await caches.open('agenda-staff-compartido');
+      const res = await cache.match('./compartido.pdf');
+      if (!res) return false;
+      const name = decodeURIComponent(res.headers.get('X-File-Name') || 'documento.pdf');
+      const blob = await res.blob();
+      await cache.delete('./compartido.pdf');
+      await openFile(new File([blob], name, { type: 'application/pdf' }));
+      return true;
+    } catch { return false; }
+  }
+
   window.MobileEditor = {
-    show() { root = document.getElementById('tab-editor'); if (!root.childElementCount) renderStart(); },
+    async show() {
+      root = document.getElementById('tab-editor');
+      if (await takeShared()) { history.replaceState(null, '', location.pathname + '#editor'); return; }
+      if (!root.childElementCount) renderStart();
+    },
     _doc: doc, _parsePeople: parsePeople, _fingerprint: fingerprint
   };
 })();
