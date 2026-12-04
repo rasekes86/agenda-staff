@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+// App Android de Agenda Staff móvil: envuelve la app web (pwa/) y la registra en
+// "Abrir con…" y "Compartir" para PDF. La app web se carga de internet, así que los
+// cambios en pwa/ llegan sin reinstalar el APK.
+android {
+    namespace 'com.workoutevents.agendastaff.movil'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.workoutevents.agendastaff.movil'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    // La firma la pone el workflow (build-android-movil.yml). Si existe el secreto
+    // ANDROID_KEYSTORE_B64 se usa siempre la misma firma (las versiones nuevas se
+    // instalan encima); si no, se crea una firma temporal en cada compilación.
+    signingConfigs {
+        movil {
+            storeFile file(System.getenv('MOVIL_KEYSTORE') ?: 'movil.keystore')
+            storePassword System.getenv('MOVIL_KEYSTORE_PASSWORD') ?: ''
+            keyAlias System.getenv('MOVIL_KEY_ALIAS') ?: 'agendastaff'
+            keyPassword System.getenv('MOVIL_KEYSTORE_PASSWORD') ?: ''
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.movil
+        }
+    }
+}
