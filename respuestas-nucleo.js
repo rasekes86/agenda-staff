@@ -158,7 +158,7 @@
   // Cada vez que se lee una conversación, las respuestas del equipo se guardan
   // según el tipo de mensaje del candidato al que contestaban. Así las propuestas
   // salen con vuestras palabras. Se guardan sin datos personales y con {nombre}.
-  const K_FRASES = 'respuestasIA.frases';
+  const K_FRASES = 'respuestasIA.frases.v2'; // v2: cada frase sabe de dónde sale (o) y de qué web (c)
   const MAX_FRASES = 20;
   const SEÑALES_RESPUESTA = {
     baja: [/mejor[eé]s|recup[eé]r|cu[ií]date|te quit/, /cubr/, /baja\b|no te preocupes/],
@@ -187,14 +187,14 @@
     if (partes[0]) t = t.replace(new RegExp(`(^|[^\\p{L}])${escRe(partes[0])}(?![\\p{L}])`, 'giu'), '$1{nombre}');
     return t;
   }
-  function sumarFrase(frases, tipo, texto, peso = 1) {
-    if (!texto) return false;
+  function sumarFrase(frases, tipo, texto, peso = 1, meta = {}) {
+    if (!texto || /@/.test(texto)) return false;
     const lista = frases[tipo] || (frases[tipo] = []);
     const k = normal(texto);
     if (!k) return false;
     const ya = lista.find(f => normal(f.t) === k);
     if (ya) { ya.n += peso; ya.f = Date.now(); return false; }
-    lista.push({ t: texto, n: peso, f: Date.now() });
+    lista.push({ t: texto, n: peso, f: Date.now(), o: meta.o || 'leida', c: meta.c || '' });
     lista.sort((x, y) => y.n - x.n || y.f - x.f);
     frases[tipo] = lista.slice(0, MAX_FRASES);
     return true;
@@ -209,14 +209,17 @@
     }
     return pares;
   }
-  async function cosechar(mensajes, nombreCompleto) {
+  // Solo se aprende de Chatwoot, que es donde se habla con los trabajadores.
+  // WhatsApp y Gmail mezclan chats personales y de compañeros.
+  async function cosechar(mensajes, nombreCompleto, canal = 'chatwoot') {
+    if (canal !== 'chatwoot') return 0;
     const pares = paresDeConversacion(mensajes);
     if (!pares.length) return 0;
     const frases = await leer(K_FRASES, {});
     let nuevas = 0;
     for (const { pregunta, respuesta } of pares) {
       const t = prepararFrase(respuesta, nombreCompleto);
-      if (t && sumarFrase(frases, clasificar(pregunta.toLowerCase()), t)) nuevas++;
+      if (t && sumarFrase(frases, clasificar(pregunta.toLowerCase()), t, 1, { o: 'leida', c: canal })) nuevas++;
     }
     await guardar(K_FRASES, frases);
     return nuevas;
@@ -237,7 +240,7 @@
       }
       b = b.replace(/^[-*•]\s+/, '').replace(/^["“«](.*)["”»]$/s, '$1');
       const t = prepararFrase(b, '');
-      if (t && sumarFrase(frases, tipoFijo || clasificarRespuesta(t.toLowerCase()), t, 2)) n++;
+      if (t && sumarFrase(frases, tipoFijo || clasificarRespuesta(t.toLowerCase()), t, 2, { o: 'importada' })) n++;
     }
     return n;
   }
@@ -246,6 +249,9 @@
     return n ? t.replace(/\{nombre\}/g, n) : t.replace(/,?\s*\{nombre\}/g, '').replace(/^¡\s*!/, '').trim();
   }
 
+  // Qué frases guardadas se proponen: las pegadas siempre; las enviadas o leídas, solo en la misma web,
+  // y las leídas cuando se repiten o son una respuesta completa.
+  const fraseUtil = (f, canal) => f.o === 'importada' || (f.c === canal && (f.o === 'enviada' || f.n >= 2 || f.t.length >= 40));
   function plantillas(texto, nombre, estilo, ficha = {}, frases = {}, yaDicho = '', CANAL = 'whatsapp') {
     const tipo = clasificar(texto.toLowerCase());
     if (CANAL === 'gmail' && tipo === 'autocandidatura') return { tipo: 'Autocandidatura', clave: tipo, resumen: '', datos: detectarDatos(texto), respuestas: correoAutocandidatura(nombre || ''), fija: true };
@@ -265,7 +271,7 @@
     });
     // Primero, como lo soléis decir vosotros; las respuestas tipo solo rellenan huecos.
     const dicho = normal(yaDicho);
-    const reales = (frases[tipo] || []).filter(f => normal(f.t) !== dicho).slice(0, 3).map(f => {
+    const reales = (frases[tipo] || []).filter(f => normal(f.t) !== dicho && fraseUtil(f, CANAL)).slice(0, 3).map(f => {
       const t = rellenarNombre(f.t, n);
       return { etiqueta: 'Como soléis responder', propia: true, texto: EMPIEZA_SALUDO.test(t) ? t : saludo + t };
     });

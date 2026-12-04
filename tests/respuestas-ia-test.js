@@ -54,8 +54,12 @@ const PAGES = {
     <div role="row" style="display:flex;justify-content:flex-start"><div><span dir="ltr">Lo siento, al final el sábado no puedo, me ha salido un examen. El domingo sí</span><span>14:03</span></div></div>
    </div>
    <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
+  'https://web.whatsapp.com/v4': `${BASE}<div id="main"><header><span title="STAFF DELEGACIONES">STAFF DELEGACIONES</span><span title="Ana, Carlos, Diana, Tú">Ana, Carlos, Diana, Tú</span></header>
+   <div class="message-out"><div class="copyable-text" data-pre-plain-text="[16:42, 4/12/2026] Évora: "><span class="selectable-text">okay, muchas gracias, disfrutad la fiesta jeje</span></div></div>
+   <div class="message-in"><span>Carlos Director</span><div class="copyable-text" data-pre-plain-text="[16:45, 4/12/2026] Carlos Director: "><div role="button" aria-label="Mensaje citado"><span dir="auto">Tú</span><span class="quoted-mention selectable-text">okay, muchas gracias, disfrutad la fiesta jeje</span></div><span class="selectable-text">Lo siento, al final no puedo ir el sábado, estoy malo</span><span>16:45</span></div></div>
+   <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
   'https://mail.google.com/mail/u/0/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
-   <div role="main"><div data-message-id="#msg-1"><span email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="ii gt">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?</div></div></div>
+   <div role="main"><div data-message-id="#msg-1"><span email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="ii gt">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?<br><br>Gracias. Saludos!<br><br>Carlos Ruiz<br>Gestor de nada<br>M. 600 111 222</div></div></div>
    <div id="box" contenteditable="true" role="textbox" g_editable="true"></div><button id="send">Enviar</button>${SEND}`,
   'https://mail.google.com/mail/u/1/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
    <div role="main"><div data-message-id="#msg-2"><span email="iker.perez@example.com" name="Iker Pérez">Iker Pérez</span><div class="ii gt">Buenas tardes, os escribo porque me gustaría formar parte de vuestro equipo.</div><span class="aV3">CV Iker Pérez.pdf</span></div></div>
@@ -65,13 +69,13 @@ const PAGES = {
    <ul class="conversation-panel"><li class="left"><div class="message-text__wrap">La conversación fue marcada por Eguzkiñe</div></li><li class="left"><div class="message-text__wrap">Lo siento mucho pero no voy a poder ir al evento del domingo, estoy con fiebre</div></li></ul>
    <div class="reply-box"><div id="box" class="ProseMirror" contenteditable="true"></div></div><button id="send">Enviar</button>${SEND}`,
   'https://chatwoot.workout-events.net/app/accounts/1/conversations/2': `${BASE}
-   <div class="conversation-header"><span class="user--name">Marta Gil</span></div><a href="tel:+34 699 111 222">+34 699 111 222</a>
+   <div><div><span>MG</span><div><b>Marta Gil</b><span>#49933 • Workout Business</span></div></div><button>Resolver</button></div><aside><h3>Conversaciones</h3></aside><a href="tel:+34 699 111 222">+34 699 111 222</a>
    <ul class="conversation-panel">
     <li class="left"><div class="message-text__wrap">Hola, mañana no puedo ir, estoy con fiebre</div></li>
     <li class="right"><div class="message-text__wrap">Tranquila Marta, recupérate que lo primero es la salud 💪 Ya busco a alguien que te cubra.</div></li>
     <li class="left"><div class="message-text__wrap">Gracias!!</div></li>
     <li class="right"><div class="message-text__wrap">A ti guapa</div></li>
-    <li class="left"><div class="message-text__wrap">Al final tampoco podré ir el sábado, sigo mala</div></li></ul>
+    <li class="left"><div class="message-text__wrap">Al final tampoco podré ir el sábado, sigo mala<br><br>Dec 4, 1:12 PM</div></li></ul>
    <div class="reply-box"><div id="box" class="ProseMirror" contenteditable="true"></div></div><button id="send">Enviar</button>${SEND}`
 };
 
@@ -126,6 +130,10 @@ async function probar(conIA) {
     if (!conIA && url.endsWith('/mail/u/0/')) assert.ok(/Duda sobre documentos/.test(res), 'lee Gmail por data-message-id: ' + res);
     if (!conIA && url === 'https://web.whatsapp.com/') assert.ok(/Disponibilidad\s+Diciembre/.test(res), 'detecta disponibilidad: ' + res);
     if (!conIA && url.endsWith('/v3')) assert.ok(/Cambio de disponibilidad/.test(res) && /No disponible\s+sábado/.test(res), 'lee WhatsApp por posición: ' + res);
+    if (url.endsWith('/v4')) assert.ok(/Carlos Director · en STAFF DELEGACIONES/.test(conv) && (conIA || /no puedo ir el sábado/.test(conv)) && !/okay|fiesta/.test(conv), 'grupo: quién escribe y sin la cita: ' + conv);
+    if (!conIA && url.endsWith('/v4')) assert.ok(/Baja para un evento/.test(res) && !/okay|fiesta/.test(res), 'grupo: propuestas del último mensaje: ' + res);
+    if (url.endsWith('/mail/u/0/')) assert.ok(!/600 111 222|Gestor/.test(conv), 'Gmail sin firma: ' + conv);
+    if (url.endsWith('/conversations/2')) assert.ok(/Marta Gil/.test(conv) && !/Conversaciones|Dec 4/.test(conv), 'Chatwoot: nombre de la cabecera y sin hora: ' + conv);
     if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);
     if (propias) {
       assert.ok(/Tranquila Marta, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo: ' + res);
@@ -165,8 +173,8 @@ async function probar(conIA) {
   await otra.goto('https://otra.example.org/');
   await panel.evaluate(async () => RespuestasPanel.fijarPestana((await chrome.tabs.query({})).find(t => t.url === 'https://otra.example.org/').id));
   assert.ok(/Abre WhatsApp, Gmail o Chatwoot/.test(await panel.locator('.ria-canal').innerText()) && !(await panel.isVisible('#dentro')), 'en otras webs solo indica dónde funciona');
-  const est = await sw.evaluate(() => chrome.storage.local.get(['respuestasIA.estilo', 'respuestasIA.fichas', 'respuestasIA.frases']));
-  const fr = est['respuestasIA.frases'] || {};
+  const est = await sw.evaluate(() => chrome.storage.local.get(['respuestasIA.estilo', 'respuestasIA.fichas', 'respuestasIA.frases.v2']));
+  const fr = est['respuestasIA.frases.v2'] || {};
   assert.ok((fr.baja || []).some(f => f.t.startsWith('Tranquila {nombre}, recupérate')), 'guarda la frase con {nombre}: ' + JSON.stringify(fr.baja));
   assert.ok(!JSON.stringify(fr).includes('Marta'), 'no guarda nombres');
   if (!conIA) assert.equal((fr.documentos || []).filter(f => /Pásame foto del DNI|Recibido!! Mil gracias/.test(f.t)).length, 2, 'importa frases pegadas: ' + JSON.stringify(fr.documentos));

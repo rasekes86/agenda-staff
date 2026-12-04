@@ -77,7 +77,7 @@
     if (!('LanguageModel' in self)) return pintarIA('no');
     try { pintarIA(await LanguageModel.availability(IDIOMA)); } catch (_) { pintarIA('no'); }
   }
-  const crearIA = (opciones = {}) => LanguageModel.create({ ...IDIOMA, ...opciones, monitor(m) { m.addEventListener('downloadprogress', e => pintarIA('downloading', `Descargando la IA de Chrome… ${Math.round(e.loaded * 100)}%`)); } });
+  const crearIA = (opciones = {}) => LanguageModel.create({ ...IDIOMA, ...opciones, monitor(m) { m.addEventListener('downloadprogress', e => { if (estadoIA !== 'available' && e.loaded < 1) pintarIA('downloading', `Descargando la IA de Chrome… ${Math.round(e.loaded * 100)}%`); }); } });
   async function pedirIA(peticion) {
     let sesion;
     try {
@@ -124,12 +124,20 @@
   }
 
   // ---------- pintar ----------
-  function pintarConversacion() {
+  // Una línea con lo que dice el candidato: sin saludo inicial y recortada si es larga.
+  function resumir(texto, max = 120) {
+    let lineas = String(texto || '').split('\n').map(l => l.trim()).filter(Boolean);
+    if (lineas.length > 1 && /^(hola|buen[oa]s|hey|ey)\b[^.!?]{0,30}[,:!.]?$/i.test(lineas[0])) lineas = lineas.slice(1);
+    const t = lineas.join(' ').replace(/\s+/g, ' ');
+    return t.length > max ? t.slice(0, max).replace(/\s+\S*$/, '') + '…' : t;
+  }
+  function pintarConversacion(resumenIA) {
     const { contacto, mensajes, deSeleccion } = lectura;
     const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
-    $('conv').innerHTML = `<h3>Conversación con ${esc(contacto.nombre || 'este contacto')}</h3><div class="box">${ult
-      ? `<p class="n">${deSeleccion ? 'Texto seleccionado' : 'Último mensaje del candidato'}:</p><p style="margin-top:4px;white-space:pre-wrap">${esc(ult.texto.slice(0, 240))}${ult.texto.length > 240 ? '…' : ''}</p>`
-      : `<p class="n">No encuentro mensajes en pantalla. Abre una conversación${canal === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p><p class="n" style="margin-top:4px">Si la conversación está abierta, pulsa «Copiar diagnóstico» y pégaselo a Claude.</p>`}</div>`;
+    const quien = contacto.nombre || 'este contacto';
+    $('conv').innerHTML = ult
+      ? `<div class="box" style="padding:7px 9px"><p class="n"><b>${esc(quien)}</b>${contacto.grupo ? ` · en ${esc(contacto.grupo)}` : ''}${deSeleccion ? ' · texto seleccionado' : ''}</p><p style="margin-top:2px">${esc(resumenIA || resumir(ult.texto))}</p></div>`
+      : `<div class="box"><p class="n">No encuentro mensajes en pantalla. Abre una conversación${canal === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p><p class="n" style="margin-top:4px">Si la conversación está abierta, pulsa «Copiar diagnóstico» y pégaselo a Claude.</p></div>`;
   }
 
   async function pintarFicha() {
@@ -188,26 +196,31 @@
     const ficha = (await leer(K_FICHAS, {}))[k] || {};
     const estilo = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
     const { user } = await chrome.storage.local.get('user').catch(() => ({}));
-    await cosechar(mensajes, contacto.nombre);
+    await cosechar(mensajes, contacto.nombre, canal);
     const frases = await leer(K_FRASES, {});
     const yaDicho = prepararFrase([...mensajes].reverse().find(m => m.rol === 'equipo')?.texto || '', contacto.nombre);
     const base = plantillas(ult.texto, nombre, estilo, ficha, frases, yaDicho, canal);
-    let r = null, nota = '';
-    // La respuesta habitual a las autocandidaturas por correo va tal cual, sin IA.
-    if (estadoIA === 'available' && !base.fija) {
-      $('proponer').disabled = true;
-      $('res').innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div>';
-      const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, frases[base.clave] || [], canal));
-      const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
-        .map(x => ({ etiqueta: String(x.etiqueta || 'Propuesta').slice(0, 40), texto: String(x.texto).slice(0, 1200) }));
-      if (lista.length) r = { tipo: String(v.tipo || 'Propuestas').slice(0, 40), clave: base.clave, resumen: String(v.resumen || '').slice(0, 240), respuestas: lista, ia: true,
-        datos: (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && !/dni|tel|iban|cuenta/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) })) };
-      else nota = 'La IA de Chrome no respondió esta vez; te dejo vuestras frases y respuestas tipo.';
-      $('proponer').disabled = false;
-    }
-    ultimo = { clave: k, contacto, propuestas: r || base, nombre };
-    pintarPropuestas(ultimo.propuestas, nota);
+    // Primero, al instante, vuestras frases y las respuestas tipo.
+    ultimo = { clave: k, contacto, propuestas: base, nombre };
+    pintarPropuestas(base);
+    // Después, si el ordenador tiene la IA de Chrome, la mejora (la autocandidatura por correo va tal cual).
+    if (estadoIA !== 'available' || base.fija) return;
+    const miFirma = firma, turno = ++turnoIA;
+    $('iaTxt').textContent = 'La IA de Chrome está redactando otras propuestas…';
+    const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, frases[base.clave] || [], canal));
+    pintarIA(estadoIA);
+    if (turno !== turnoIA || miFirma !== firma) return; // ya se cambió de conversación
+    const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
+      .map(x => ({ etiqueta: String(x.etiqueta || 'Propuesta').slice(0, 40), texto: String(x.texto).slice(0, 1200) }));
+    if (!lista.length) return;
+    // Si la IA da menos de tres, se completan con vuestras frases.
+    const respuestas = [...lista, ...base.respuestas].slice(0, 3);
+    const datos = (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && /^(disponib|ciudad|talla|veh[ií]culo|documento)/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) }));
+    ultimo = { clave: k, contacto, nombre, propuestas: { tipo: base.tipo, clave: base.clave, resumen: '', respuestas, ia: true, datos: datos.length ? datos : base.datos } };
+    if (v.resumen) pintarConversacion(String(v.resumen).slice(0, 160));
+    pintarPropuestas(ultimo.propuestas);
   }
+  let turnoIA = 0;
 
   async function copiar(texto) {
     try { await navigator.clipboard.writeText(texto); return true; } catch (_) {}

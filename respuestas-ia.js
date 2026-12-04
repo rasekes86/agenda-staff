@@ -21,25 +21,24 @@
   function mensajesPorPosicion(zona, nombreContacto) {
     const caja = zona.getBoundingClientRect();
     const centro = caja.left + caja.width / 2;
-    const excluir = zona.querySelector('header, footer');
-    const candidatos = [...zona.querySelectorAll('[data-pre-plain-text], [role="row"], .copyable-text, span.selectable-text, span[dir="ltr"], span[dir="auto"]')]
-      .filter(el => !el.closest('header, footer') && visible(el)).slice(-300);
+    let filas = [...zona.querySelectorAll('[role="row"]')].filter(el => !el.closest('header, footer')).slice(-30);
+    if (!filas.length) filas = [...zona.querySelectorAll('[data-pre-plain-text]')].filter(el => !el.closest('header, footer')).slice(-30);
     const vistos = new Set(), out = [];
-    for (const el of candidatos) {
-      // Nos quedamos con el elemento más externo de cada mensaje
-      if (candidatos.some(o => o !== el && o.contains(el))) continue;
-      let texto = limpio(el.innerText || '').replace(/\n?\s*\d{1,2}:\d{2}(\s*[ap]\.?\s*m\.?)?\s*$/i, '').trim();
-      if (!texto || texto.length < 2 || vistos.has(texto) || /^\d{1,2}:\d{2}$/.test(texto)) continue;
-      const r = (el.querySelector('span.selectable-text, span[dir]') || el).getBoundingClientRect();
-      if (r.width > caja.width * 0.9) continue; // separadores de fecha, avisos del sistema a todo lo ancho
-      vistos.add(texto);
-      const pre = el.getAttribute?.('data-pre-plain-text') || el.querySelector?.('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text') || '';
+    for (const fila of filas) {
+      const nodo = fila.matches('[data-pre-plain-text]') ? fila : fila.querySelector('[data-pre-plain-text]');
+      const pre = nodo?.getAttribute('data-pre-plain-text') || '';
       const autor = limpio((pre.match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
+      const texto = textoBurbuja(fila, nodo, autor);
+      if (!texto || texto.length < 2 || vistos.has(texto)) continue;
+      // La burbuja: el elemento con texto más estrecho que la fila (las fechas y avisos ocupan todo el ancho).
+      const burbuja = nodo || fila.querySelector('span.selectable-text, span[dir]') || fila;
+      const r = burbuja.getBoundingClientRect();
+      if (!r.width || r.width > caja.width * 0.9) continue;
+      vistos.add(texto);
       let rol = (r.left + r.right) / 2 > centro ? 'equipo' : 'candidato';
-      if (autor && nombreContacto) rol = autor === nombreContacto ? 'candidato' : rol;
-      out.push({ rol, autor, texto: texto.slice(0, 3000) });
+      if (autor && nombreContacto && autor === nombreContacto) rol = 'candidato';
+      out.push({ rol, autor, texto });
     }
-    void excluir;
     return out.slice(-20);
   }
 
@@ -59,38 +58,76 @@
       'atributos: ' + top(atributos), 'clases: ' + top(clases)].join('\n');
   }
 
+  const ESTADO_WA = /^(últ\.? vez|ult\.? vez|en línea|escribiendo|grabando|online|last seen|typing|recording|haz clic|click here|toca (aquí|para)|info\. del|contact info|group info)/i;
+  // El texto propio de un mensaje: sin la cita a la que responde, sin el nombre de quien escribe y sin la hora.
+  const CITA = '[aria-label*="itado" i], [aria-label*="uoted" i], .quoted-mention, [data-testid*="quoted"], [role="button"]';
+  function textoBurbuja(b, nodo, autor) {
+    const zona = nodo || b;
+    const partes = [...zona.querySelectorAll('span.selectable-text, span[dir="ltr"], span[dir="auto"]')]
+      .filter(e => !e.closest(CITA) && !e.parentElement?.closest('span.selectable-text'));
+    let texto = limpio(partes.map(e => e.innerText).filter(Boolean).join('\n'));
+    if (!texto) {
+      const copia = zona.cloneNode(true);
+      copia.querySelectorAll(CITA).forEach(e => e.remove());
+      texto = limpio(copia.innerText || '');
+    }
+    texto = texto.split('\n').filter(l => { const x = l.trim(); return x && x !== autor && !/^\d{1,2}:\d{2}(\s*[ap]\.?\s*m\.?)?$/i.test(x); }).join('\n');
+    return texto.slice(0, 3000);
+  }
+
+  // Quita las líneas de fecha y hora que Chatwoot pone dentro de la burbuja («Dec 4, 1:12 PM»).
+  const sinHora = t => limpio(t || '').split('\n').filter(l => !/^\s*((\d{1,2}\s+\w{3,5}\.?|\w{3,5}\.?\s+\d{1,2}),?\s+)?\d{1,2}:\d{2}(\s*[AaPp]\.?\s*[Mm]\.?)?\s*$/.test(l)).join('\n').trim();
+  // Correo: solo lo escrito, sin la firma ni el correo anterior citado.
+  function sinFirma(t) {
+    const lineas = limpio(t || '').split('\n');
+    const out = [];
+    for (const l of lineas) {
+      const x = l.trim();
+      if (/^(--\s*|_{5,}|-{5,}.*|El .{3,80} escribió:|On .{3,80} wrote:|De: .+|From: .+|Enviado desde mi .+)$/i.test(x)) break;
+      out.push(l);
+      if (out.some(o => o.trim()) && /^(gracias[.,!]?\s*)?(saludos|un saludo|un abrazo|atentamente|besos|cordialmente)\b.{0,25}$/i.test(x)) break;
+    }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
   const adaptadores = {
     whatsapp: {
-      contacto() {
+      // Cabecera del chat: nombre del contacto o del grupo. Se saltan el estado («últ. vez…», «en línea»)
+      // y la lista de participantes de los grupos.
+      cabecera() {
         const h = document.querySelector('#main header');
-        const t = h?.querySelector('span[title]')?.getAttribute('title') || h?.querySelector('[dir="auto"]')?.textContent || '';
-        const nombre = limpio(t);
-        return { nombre, telefono: telefono(nombre) };
+        if (!h) return { nombre: '', grupo: false };
+        const lineas = [...new Set([...h.querySelectorAll('span[title], [dir="auto"], span')].map(e => limpio(e.getAttribute('title') || e.textContent)).filter(Boolean))];
+        const esEstado = l => ESTADO_WA.test(l);
+        const esLista = l => (l.match(/,/g) || []).length >= 2 || /,\s*(Tú|You)$/.test(l);
+        const grupo = lineas.some(esLista);
+        const nombre = lineas.find(l => !esEstado(l) && !esLista(l) && l.length > 1 && l.length < 80) || '';
+        return { nombre, grupo };
+      },
+      contacto() {
+        const { nombre, grupo } = this.cabecera();
+        if (grupo) {
+          // En un grupo, el «candidato» es quien escribió el último mensaje que no es tuyo.
+          const ult = [...this.mensajes()].reverse().find(m => m.rol === 'candidato' && m.autor);
+          return { nombre: ult?.autor && !telefono(ult.autor) ? ult.autor : '', telefono: telefono(ult?.autor || ''), grupo: nombre };
+        }
+        return { nombre: telefono(nombre) && nombre.replace(/[\d\s+()-]/g, '').length < 2 ? '' : nombre, telefono: telefono(nombre) };
       },
       mensajes() {
         const main = document.querySelector('#main');
         if (!main) return [];
         const out = [];
-        main.querySelectorAll('.message-in, .message-out').forEach(b => {
+        let burbujas = [...main.querySelectorAll('.message-in, .message-out')].map(b => [b, b.classList.contains('message-out')]);
+        if (!burbujas.length) burbujas = [...main.querySelectorAll('[data-id^="true_"], [data-id^="false_"]')]
+          .filter(b => !b.parentElement?.closest('[data-id^="true_"], [data-id^="false_"]')).map(b => [b, b.getAttribute('data-id').startsWith('true_')]);
+        for (const [b, mio] of burbujas.slice(-30)) {
           const nodo = b.querySelector('[data-pre-plain-text]');
-          const texto = limpio(b.querySelector('.selectable-text')?.innerText || nodo?.innerText || '');
-          if (!texto) return;
           const pre = nodo?.getAttribute('data-pre-plain-text') || '';
           const autor = limpio((pre.match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
-          out.push({ rol: b.classList.contains('message-out') ? 'equipo' : 'candidato', autor, texto });
-        });
+          const texto = textoBurbuja(b, nodo, autor);
+          if (texto) out.push({ rol: mio ? 'equipo' : 'candidato', autor, texto });
+        }
         if (out.length) return out;
-        // Alternativa: cada mensaje lleva data-id que empieza por true_ (enviado) o false_ (recibido).
-        main.querySelectorAll('[data-id^="true_"], [data-id^="false_"]').forEach(b => {
-          if (b.parentElement?.closest('[data-id^="true_"], [data-id^="false_"]')) return;
-          const nodo = b.querySelector('[data-pre-plain-text]');
-          const texto = limpio(b.querySelector('.selectable-text, .copyable-text')?.innerText || '');
-          if (!texto) return;
-          const autor = limpio(((nodo?.getAttribute('data-pre-plain-text') || '').match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
-          out.push({ rol: b.getAttribute('data-id').startsWith('true_') ? 'equipo' : 'candidato', autor, texto });
-        });
-        if (out.length) return out;
-        return mensajesPorPosicion(main, this.contacto().nombre);
+        return mensajesPorPosicion(main, this.cabecera().nombre);
       },
       cuadro() {
         const c = [...document.querySelectorAll('#main footer [contenteditable="true"], #main [contenteditable="true"][role="textbox"], #main [contenteditable="true"][data-tab]')].filter(visible);
@@ -116,7 +153,7 @@
           const cuerpo = m.querySelector('.a3s, .ii.gt, div[dir="ltr"], div[dir="auto"]');
           // Nombres de los adjuntos (p. ej. «CV Iker.pdf»): ayudan a reconocer una autocandidatura.
           const adjuntos = [...new Set([...m.querySelectorAll('.aV3, .aQA span[title], [download_url]')].map(a => limpio(a.getAttribute('title') || a.textContent || (a.getAttribute('download_url') || '').split(':')[1] || '')).filter(x => x && x.length < 120))];
-          const texto = (limpio(cuerpo?.innerText || '').slice(0, 3000) + (adjuntos.length ? '\n[Adjunto: ' + adjuntos.join(', ') + ']' : '')).trim();
+          const texto = (sinFirma(cuerpo?.innerText).slice(0, 3000) + (adjuntos.length ? '\n[Adjunto: ' + adjuntos.join(', ') + ']' : '')).trim();
           return texto ? { rol: yo && correo === yo ? 'equipo' : 'candidato', autor: limpio(r?.getAttribute('name') || ''), texto } : null;
         }).filter(Boolean);
         if (out.length || zona === document) return out;
@@ -131,8 +168,19 @@
       }
     },
     chatwoot: {
+      // Nombre de la cabecera de la conversación: la zona donde está el botón «Resolver».
+      nombreCabecera() {
+        const btn = [...document.querySelectorAll('button')].find(b => /^\s*(Resolver|Resolve|Reabrir|Reopen)\b/i.test(b.textContent || ''));
+        let zona = btn?.parentElement;
+        for (let i = 0; zona && i < 6; i++, zona = zona.parentElement) {
+          const lineas = limpio(zona.innerText || '').split('\n').map(l => l.trim())
+            .filter(l => l.length > 2 && !/^(Resolver|Resolve|Reabrir|Reopen|Pospone?r?|Snooze|Asignar|Assign)\b/i.test(l) && !/^#\d+/.test(l) && !/^[•·]/.test(l));
+          if (lineas.length) return lineas[0].slice(0, 80);
+        }
+        return '';
+      },
       contacto() {
-        let nombre = limpio(document.querySelector('.conversation-header .user--name, .conversation--header .user--name, [data-test-id="conversation-header"] h3, .conversation-header h3, .conversation-header [class*="name"], .contact--name, .contact-info .name')?.textContent || '');
+        let nombre = this.nombreCabecera() || limpio(document.querySelector('.conversation-header .user--name, .conversation--header .user--name, [data-test-id="conversation-header"] h3, .conversation-header h3, .conversation-header [class*="name"], .contact--name, .contact-info .name')?.textContent || '');
         if (!nombre) {
           // Junto al teléfono del panel de contacto suele estar el nombre.
           const sec = document.querySelector('a[href^="tel:"]')?.closest('section, aside, [class*="contact"]');
@@ -148,7 +196,7 @@
         // Versión clásica: <li class="left|right"> dentro de .conversation-panel
         document.querySelectorAll('.conversation-panel > li.left, .conversation-panel > li.right').forEach(li => {
           if (li.querySelector('.is-private, .bubble.is-private')) return;
-          const texto = limpio(li.querySelector('.message-text__wrap, .text-content, .bubble')?.innerText || '');
+          const texto = sinHora(li.querySelector('.message-text__wrap, .text-content, .bubble')?.innerText);
           if (AVISO_SISTEMA.test(texto)) return;
           const autor = limpio(li.querySelector('.sender--name, .message__sender')?.textContent || '');
           if (texto) out.push({ rol: li.classList.contains('right') ? 'equipo' : 'candidato', autor, texto });
@@ -158,7 +206,7 @@
         document.querySelectorAll('[data-bubble-name]').forEach(b => {
           const fila = b.closest('li, [class*="justify-"]');
           if (/private|nota|note|activity|actividad/i.test(b.getAttribute('data-bubble-name') || '')) return;
-          const texto = limpio(b.innerText || '');
+          const texto = sinHora(b.innerText);
           if (AVISO_SISTEMA.test(texto)) return;
           const derecha = /justify-end|right/.test(fila?.className || '');
           if (texto) out.push({ rol: derecha ? 'equipo' : 'candidato', autor: '', texto });
@@ -241,14 +289,18 @@
         const nuevos = ultimo.trim() !== original.trim() ? aprender(estilo, original, ultimo, nombreActual) : (estilo.ejemplos = [...estilo.ejemplos, ultimo].slice(-8), []);
         await guardar(K_ESTILO, estilo);
         // Lo que envías también queda como frase del equipo para este tipo de mensaje.
-        if (tipoActual) { const fr = await leer(K_FRASES, {}); if (sumarFrase(fr, tipoActual, prepararFrase(ultimo, nombreCompletoActual), 2)) await guardar(K_FRASES, fr); }
+        if (tipoActual) { const fr = await leer(K_FRASES, {}); if (sumarFrase(fr, tipoActual, prepararFrase(ultimo, nombreCompletoActual), 2, { o: 'enviada', c: CANAL })) await guardar(K_FRASES, fr); }
         chrome.runtime.sendMessage({ ria: 'aprendido', nuevos }).catch(() => {});
       }, 500)
     };
   }
 
   // ---------- conversación con el panel de Agenda Staff ----------
-  const firmaActual = () => location.href + '|' + claveFicha(web.contacto());
+  // Firma rápida de la conversación (sin medir la página): cambia al cambiar de chat o al llegar un mensaje.
+  const ultimoDe = sel => { const l = document.querySelectorAll(sel); return l.length + ':' + (l[l.length - 1]?.textContent || '').slice(-80); };
+  const firmaActual = () => CANAL === 'whatsapp' ? (document.querySelector('#main header')?.textContent || '').slice(0, 120) + '|' + ultimoDe('#main .message-in, #main .message-out, #main [role="row"], #main [data-pre-plain-text]')
+    : CANAL === 'gmail' ? location.hash + '|' + ultimoDe('div[role="main"] [data-message-id], div[role="main"] div.adn')
+    : location.pathname + '|' + ultimoDe('.conversation-panel > li, [data-bubble-name]');
   chrome.runtime.onMessage.addListener((m, _sender, responder) => {
     if (!m || typeof m.ria !== 'string') return;
     if (m.ria === 'leer') {
@@ -271,14 +323,17 @@
     }
   });
 
-  // Avisar al panel cuando cambia la conversación, para que se actualice solo.
+  // Avisar al panel cuando cambia la conversación, para que se actualice solo (comprobación ligera, 2 veces por segundo).
   let firma = '';
-  setInterval(() => {
-    if (!extensionViva()) return;
+  const vigia = setInterval(() => {
+    if (!extensionViva()) return clearInterval(vigia);
+    if (document.hidden) return;
     let f = '';
-    try { f = hayConversacion() ? firmaActual() : ''; } catch (_) {}
+    try { f = firmaActual(); } catch (_) {}
     if (f !== firma) { firma = f; chrome.runtime.sendMessage({ ria: 'cambio', canal: CANAL }).catch(() => {}); }
-  }, 1000);
+  }, 500);
+  // Quitar el panel flotante de la versión anterior si sigue en la página.
+  document.getElementById('agenda-respuestas-ia')?.remove();
 
   // Avisar al panel al cargar y al volver a esta pestaña.
   const hola = () => { if (extensionViva()) chrome.runtime.sendMessage({ ria: 'hola', canal: CANAL }).catch(() => {}); };
