@@ -31,6 +31,47 @@
   async function guardar(k, v) { try { await chrome.storage.local.set({ [k]: v }); } catch (_) {} }
 
   // ---------- lectura de cada web ----------
+  // Último recurso, para cuando la web cambia sus clases: busca los textos de los mensajes en la zona
+  // de conversación y decide quién habla por su posición (a la derecha, lo que envía el equipo).
+  function mensajesPorPosicion(zona, nombreContacto) {
+    const caja = zona.getBoundingClientRect();
+    const centro = caja.left + caja.width / 2;
+    const excluir = zona.querySelector('header, footer');
+    const candidatos = [...zona.querySelectorAll('[data-pre-plain-text], [role="row"], .copyable-text, span.selectable-text, span[dir="ltr"], span[dir="auto"]')]
+      .filter(el => !el.closest('header, footer') && visible(el)).slice(-300);
+    const vistos = new Set(), out = [];
+    for (const el of candidatos) {
+      // Nos quedamos con el elemento más externo de cada mensaje
+      if (candidatos.some(o => o !== el && o.contains(el))) continue;
+      let texto = limpio(el.innerText || '').replace(/\n?\s*\d{1,2}:\d{2}(\s*[ap]\.?\s*m\.?)?\s*$/i, '').trim();
+      if (!texto || texto.length < 2 || vistos.has(texto) || /^\d{1,2}:\d{2}$/.test(texto)) continue;
+      const r = (el.querySelector('span.selectable-text, span[dir]') || el).getBoundingClientRect();
+      if (r.width > caja.width * 0.9) continue; // separadores de fecha, avisos del sistema a todo lo ancho
+      vistos.add(texto);
+      const pre = el.getAttribute?.('data-pre-plain-text') || el.querySelector?.('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text') || '';
+      const autor = limpio((pre.match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
+      let rol = (r.left + r.right) / 2 > centro ? 'equipo' : 'candidato';
+      if (autor && nombreContacto) rol = autor === nombreContacto ? 'candidato' : rol;
+      out.push({ rol, autor, texto: texto.slice(0, 3000) });
+    }
+    void excluir;
+    return out.slice(-20);
+  }
+
+  // Resumen de la estructura de la página (sin textos ni datos) para ajustar la lectura si falla.
+  function diagnostico() {
+    const zona = CANAL === 'whatsapp' ? document.querySelector('#main') : CANAL === 'gmail' ? document.querySelector('div[role="main"]') : document.querySelector('.conversation-panel, main, #app');
+    const cuenta = sel => { try { return zona ? zona.querySelectorAll(sel).length : 0; } catch (_) { return 'x'; } };
+    const clases = {};
+    zona?.querySelectorAll('*').forEach(el => [...el.classList].forEach(c => { if (!/^[a-z0-9]{6,9}$/i.test(c) || c.includes('-')) clases[c] = (clases[c] || 0) + 1; }));
+    const atributos = {};
+    zona?.querySelectorAll('*').forEach(el => [...el.attributes].forEach(a => { if (/^(data-|role|aria-label$)/.test(a.name)) atributos[a.name + (a.name === 'role' ? '=' + a.value : '')] = (atributos[a.name + (a.name === 'role' ? '=' + a.value : '')] || 0) + 1; }));
+    const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => k + ':' + v).join(' ');
+    return [`Agenda Staff diagnóstico · ${CANAL} · ${chrome.runtime.getManifest().version_name}`, `zona:${!!zona}`,
+      ['.message-in', '.message-out', '[data-id^="true_"]', '[data-id^="false_"]', '[data-pre-plain-text]', '[role="row"]', '.selectable-text', '.copyable-text', '[data-bubble-name]', '.ProseMirror', 'li.left', 'li.right', 'div.adn', '.a3s'].map(x => x + '=' + cuenta(x)).join(' '),
+      'atributos: ' + top(atributos), 'clases: ' + top(clases)].join('\n');
+  }
+
   const adaptadores = {
     whatsapp: {
       contacto() {
@@ -61,10 +102,12 @@
           const autor = limpio(((nodo?.getAttribute('data-pre-plain-text') || '').match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
           out.push({ rol: b.getAttribute('data-id').startsWith('true_') ? 'equipo' : 'candidato', autor, texto });
         });
-        return out;
+        if (out.length) return out;
+        return mensajesPorPosicion(main, this.contacto().nombre);
       },
       cuadro() {
-        return document.querySelector('#main footer [contenteditable="true"][role="textbox"]') || document.querySelector('#main footer [contenteditable="true"]');
+        const c = [...document.querySelectorAll('#main footer [contenteditable="true"], #main [contenteditable="true"][role="textbox"], #main [contenteditable="true"][data-tab]')].filter(visible);
+        return c[c.length - 1] || null;
       }
     },
     gmail: {
@@ -356,7 +399,7 @@ Reglas:
   host.style.cssText = 'all:initial;position:fixed;z-index:2147483000;right:0;top:0;';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>
-  :host{color-scheme:light dark}
+  :host{color-scheme:light}
   .fab,.p,.t{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:left;letter-spacing:normal}
   button,input,select,textarea,pre{font-family:inherit}
   *{box-sizing:border-box}[hidden]{display:none!important}
@@ -393,7 +436,7 @@ Reglas:
    <div class="b">
     <div id="conv"></div>
     <div class="row"><button class="btn pr" id="proponer">Proponer respuestas</button><span class="n">Lee solo esta conversación. Si seleccionas un texto, usa ese.</span></div>
-    <iframe id="ia" title="IA de Chrome" style="border:0;width:100%;height:36px;display:block;background:transparent"></iframe>
+    <iframe id="ia" title="IA de Chrome" style="color-scheme:light;border:0;width:100%;height:36px;display:block;background:transparent"></iframe>
     <div id="res"></div>
     <div id="ficha"></div>
     <div id="estilo"></div>
@@ -420,7 +463,7 @@ Reglas:
     const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
     $('conv').innerHTML = `<h3>Conversación con ${esc(contacto.nombre || 'este contacto')}</h3><div class="box">${ult
       ? `<p class="n">${deSeleccion ? 'Texto seleccionado' : 'Último mensaje del candidato'}:</p><p style="margin:4px 0 0;white-space:pre-wrap">${esc(ult.texto.slice(0, 240))}${ult.texto.length > 240 ? '…' : ''}</p>`
-      : `<p class="n">No encuentro mensajes en pantalla. Abre una conversación${CANAL === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p>`}</div>`;
+      : `<p class="n">No encuentro mensajes en pantalla. Abre una conversación${CANAL === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p><button class="btn" id="diag" style="margin-top:6px">Copiar diagnóstico para Agenda Staff</button><p class="n" style="margin-top:4px">Copia solo cómo está montada la página, sin mensajes ni nombres.</p>`}</div>`;
   }
 
   async function pintarFicha() {
@@ -493,6 +536,7 @@ Reglas:
     if (t.id === 'fab') return abrir(true);
     if (t.id === 'cerrar') return abrir(false);
     if (t.id === 'proponer') return proponer();
+    if (t.id === 'diag') { try { await navigator.clipboard.writeText(diagnostico()); aviso('Diagnóstico copiado: pégalo en el chat con Claude'); } catch (_) { aviso('No se pudo copiar'); } return; }
     if (t.dataset.usar != null || t.dataset.copiar != null) {
       const texto = ultimo?.propuestas?.respuestas?.[+(t.dataset.usar ?? t.dataset.copiar)]?.texto;
       if (!texto) return;

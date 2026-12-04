@@ -37,6 +37,13 @@ const PAGES = {
    <div data-id="true_34655111222@c.us_AAA"><div class="copyable-text"><span class="selectable-text">Hola, ¿sigues disponible?</span></div></div>
    <div data-id="false_34655111222@c.us_BBB"><div class="copyable-text"><span class="selectable-text">Sí! Puedo todo diciembre, vivo en Alcalá y tengo coche</span></div></div>
    <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
+  'https://web.whatsapp.com/v3': `${BASE}<div id="main" style="width:900px"><header><span title="Julia Cantos Laboral">Julia Cantos Laboral</span></header>
+   <div style="display:flex;flex-direction:column;gap:6px">
+    <div role="row" style="display:flex;justify-content:center"><span style="width:880px">HOY</span></div>
+    <div role="row" style="display:flex;justify-content:flex-end"><div><span dir="ltr">Hola Julia, ¿te viene bien el sábado?</span><span>14:01</span></div></div>
+    <div role="row" style="display:flex;justify-content:flex-start"><div><span dir="ltr">Lo siento, al final el sábado no puedo, me ha salido un examen. El domingo sí</span><span>14:03</span></div></div>
+   </div>
+   <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
   'https://mail.google.com/mail/u/0/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
    <div class="adn"><span class="gD" email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="a3s">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?</div></div>
    <div id="box" contenteditable="true" role="textbox" g_editable="true"></div><button id="send">Enviar</button>${SEND}`,
@@ -83,7 +90,8 @@ async function probar(conIA) {
     const conv = await p.locator('#agenda-respuestas-ia #conv').innerText();
     assert.ok(!/no encuentro/i.test(conv), url + ': lee la conversación');
     if (!conIA && url.includes('chatwoot')) assert.ok(/Baja para un evento/.test(res), 'clasifica la baja');
-    if (!conIA && url.includes('whatsapp')) assert.ok(/Disponibilidad\s+Diciembre/.test(res), 'detecta disponibilidad: ' + res);
+    if (!conIA && url === 'https://web.whatsapp.com/') assert.ok(/Disponibilidad\s+Diciembre/.test(res), 'detecta disponibilidad: ' + res);
+    if (!conIA && url.endsWith('/v3')) assert.ok(/Cambio de disponibilidad/.test(res) && /No disponible\s+sábado/.test(res), 'lee WhatsApp por posición: ' + res);
     if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);
     await p.click('#agenda-respuestas-ia [data-usar="0"]');
     assert.ok((await p.locator('#box').innerText()).length > 10, url + ': deja el texto en el cuadro');
