@@ -33,6 +33,10 @@ const PAGES = {
    <div class="message-out"><div class="copyable-text" data-pre-plain-text="[14 oct, 10:00] Dani: "><span class="selectable-text">Hola Lucía, te quitamos de noviembre. Gracias!</span></div></div>
    <div class="message-in"><div class="copyable-text" data-pre-plain-text="[4/12, 13:58] Lucía Martín: "><span class="selectable-text">Hola!! Ya terminé los exámenes, ¿tenéis algo para diciembre? Mi DNI es 12345678Z</span></div></div>
    <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
+  'https://web.whatsapp.com/v2': `${BASE}<div id="main"><header><span title="+34 655 111 222">+34 655 111 222</span></header>
+   <div data-id="true_34655111222@c.us_AAA"><div class="copyable-text"><span class="selectable-text">Hola, ¿sigues disponible?</span></div></div>
+   <div data-id="false_34655111222@c.us_BBB"><div class="copyable-text"><span class="selectable-text">Sí! Puedo todo diciembre, vivo en Alcalá y tengo coche</span></div></div>
+   <footer><div id="box" contenteditable="true" role="textbox"></div><button id="send">Enviar</button></footer></div>${SEND}`,
   'https://mail.google.com/mail/u/0/': `${BASE}<title>Recibidos - rrhh@workout-events.com - Gmail</title>
    <div class="adn"><span class="gD" email="carlos.ruiz@example.com" name="Carlos Ruiz">Carlos Ruiz</span><div class="a3s">Buenas, ya os mandé el DNI pero no sé qué más falta. El número de la seguridad social dónde lo saco?</div></div>
    <div id="box" contenteditable="true" role="textbox" g_editable="true"></div><button id="send">Enviar</button>${SEND}`,
@@ -58,14 +62,14 @@ async function probar(conIA) {
     args: [`--disable-extensions-except=${ROOT}`, `--load-extension=${ROOT}`]
   });
   if (conIA) await ctx.addInitScript(`(${STUB})()`);
-  for (const [url, html] of Object.entries(PAGES)) await ctx.route(url.replace(/\/[^/]*$/, '/**'), r => r.fulfill({ contentType: 'text/html', body: html }));
+  for (const host of new Set(Object.keys(PAGES).map(u => new URL(u).origin))) await ctx.route(host + '/**', r => r.fulfill({ contentType: 'text/html', body: PAGES[r.request().url()] || PAGES[Object.keys(PAGES).find(u => u.startsWith(host))] }));
   const errores = [];
   for (const url of Object.keys(PAGES)) {
     const p = await ctx.newPage();
     p.on('pageerror', e => errores.push(url + ': ' + e.message));
     await p.goto(url);
     await p.waitForSelector('#agenda-respuestas-ia', { state: 'attached', timeout: 10000 });
-    if (await p.isVisible('#agenda-respuestas-ia #fab')) await p.click('#agenda-respuestas-ia #fab');
+    if (!(await p.isVisible('#agenda-respuestas-ia #p'))) { await p.waitForSelector('#agenda-respuestas-ia #fab', { state: 'visible' }); await p.click('#agenda-respuestas-ia #fab'); }
     const marco = p.frameLocator('#agenda-respuestas-ia #ia');
     await marco.locator('#txt').filter({ hasNotText: 'Comprobando' }).waitFor({ timeout: 10000 });
     const estado = await marco.locator('#txt').innerText();
@@ -80,6 +84,7 @@ async function probar(conIA) {
     assert.ok(!/no encuentro/i.test(conv), url + ': lee la conversación');
     if (!conIA && url.includes('chatwoot')) assert.ok(/Baja para un evento/.test(res), 'clasifica la baja');
     if (!conIA && url.includes('whatsapp')) assert.ok(/Disponibilidad\s+Diciembre/.test(res), 'detecta disponibilidad: ' + res);
+    if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);
     await p.click('#agenda-respuestas-ia [data-usar="0"]');
     assert.ok((await p.locator('#box').innerText()).length > 10, url + ': deja el texto en el cuadro');
     assert.equal(await p.locator('.sent').count(), 0, url + ': no envía nada solo');

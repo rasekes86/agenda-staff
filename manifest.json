@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AGENDA STAFF",
   "version": "5.16.30",
-  "version_name": "5.16.30 · prueba respuestas IA",
+  "version_name": "5.16.30 · prueba respuestas (gratis)",
   "description": "Agenda colaborativa con autenticación, notificaciones, herramientas PDF, firmas y consulta de vacaciones",
   "permissions": [
     "sidePanel",

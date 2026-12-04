@@ -32,12 +32,18 @@ Cada persona configura su estilo en su Chrome, dentro del panel:
 
 - Ficha y estilo: **solo en el navegador de cada persona** (`chrome.storage.local`). No se comparten con el equipo ni se suben a Supabase.
 - Es provisional: el siguiente paso es decidir cómo guardar una ficha compartida de candidatos (también los que solo tienen teléfono).
+- Si en WhatsApp el contacto está guardado con nombre, su ficha va por nombre; en Chatwoot va por teléfono. Con la ficha compartida se unirán por teléfono.
 
 ## Probarla
 
-1. Descargar esta rama.
-2. `chrome://extensions` → Modo desarrollador → «Cargar descomprimida» → carpeta del repositorio. Conviene desactivar antes la versión de Chrome Web Store para no tener dos Agenda Staff a la vez.
-3. Abrir WhatsApp Web, Gmail o Chatwoot y pulsar el botón azul.
+1. Descomprimir `agenda-staff-prueba-respuestas.zip` (o descargar esta rama) en una carpeta que no se vaya a borrar.
+2. En Chrome, ir a `chrome://extensions` y **desactivar** la Agenda Staff de Chrome Web Store, para no tener dos a la vez.
+3. Activar **Modo desarrollador** (arriba a la derecha) → **Cargar descomprimida** → elegir la carpeta descomprimida (la que contiene `manifest.json`).
+4. Iniciar sesión en Agenda Staff como siempre (el resto de la extensión funciona igual).
+5. Abrir WhatsApp Web, Gmail (un correo) o Chatwoot (una conversación). Aparece el botón azul **«AS Proponer respuesta»** abajo a la derecha, o pulsa **Alt+R**.
+6. Al abrir el panel, las propuestas salen solas; al cambiar de conversación se actualizan.
+
+Para volver a la versión normal: quitar la de prueba en `chrome://extensions` y activar de nuevo la de Chrome Web Store.
 
 ## Limitaciones conocidas
 

@@ -18,7 +18,7 @@
   // ---------- utilidades ----------
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const limpio = s => String(s ?? '').replace(/‎|‏/g, '').replace(/[ \t]+\n/g, '\n').trim();
-  const primero = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const primero = n => { const p = String(n || '').trim().split(/\s+/)[0] || ''; return /^[+\d(]/.test(p) ? '' : p; };
   const emojiRe = /\p{Extended_Pictographic}/u;
   const tapar = s => String(s)
     .replace(/\b[XYZ]\d{7}[A-Z]\b/gi, '[NIE]').replace(/\b\d{8}[A-Z]\b/gi, '[DNI]')
@@ -50,6 +50,16 @@
           const pre = nodo?.getAttribute('data-pre-plain-text') || '';
           const autor = limpio((pre.match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
           out.push({ rol: b.classList.contains('message-out') ? 'equipo' : 'candidato', autor, texto });
+        });
+        if (out.length) return out;
+        // Alternativa: cada mensaje lleva data-id que empieza por true_ (enviado) o false_ (recibido).
+        main.querySelectorAll('[data-id^="true_"], [data-id^="false_"]').forEach(b => {
+          if (b.parentElement?.closest('[data-id^="true_"], [data-id^="false_"]')) return;
+          const nodo = b.querySelector('[data-pre-plain-text]');
+          const texto = limpio(b.querySelector('.selectable-text, .copyable-text')?.innerText || '');
+          if (!texto) return;
+          const autor = limpio(((nodo?.getAttribute('data-pre-plain-text') || '').match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
+          out.push({ rol: b.getAttribute('data-id').startsWith('true_') ? 'equipo' : 'candidato', autor, texto });
         });
         return out;
       },
@@ -112,6 +122,10 @@
     }
   };
   const web = adaptadores[CANAL];
+  // Solo se muestra el botón cuando hay una conversación abierta.
+  const hayConversacion = () => CANAL === 'whatsapp' ? !!document.querySelector('#main')
+    : CANAL === 'gmail' ? !!document.querySelector('div.adn, .gD[email]')
+    : !!(web.cuadro() || document.querySelector('.conversation-panel, [data-bubble-name]'));
 
   function leerConversacion() {
     const sel = limpio(window.getSelection?.().toString() || '');
@@ -217,7 +231,7 @@
     if (/fin de semana/.test(t) && !no.length) datos.push({ campo: 'Disponibilidad', valor: 'Fin de semana' });
     else if (si.length) datos.push({ campo: 'Disponibilidad', valor: si.join(', ') });
     const mes = t.match(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/);
-    if (mes && !si.length && /disponib|algo para|libre/.test(t)) datos.push({ campo: 'Disponibilidad', valor: mes[1][0].toUpperCase() + mes[1].slice(1) });
+    if (mes && !si.length && /disponib|algo para|libre|puedo/.test(t)) datos.push({ campo: 'Disponibilidad', valor: mes[1][0].toUpperCase() + mes[1].slice(1) });
     if (/\bcoche\b|carn[eé]t? de conducir|\bcarn[eé]\b/.test(t)) datos.push({ campo: 'Vehículo', valor: 'Coche o carné' });
     if (/(os|te) (he )?(mand|envi)[ée]?[^.]*\bdni\b|\bdni\b[^.]*(mandado|enviado)/.test(t)) datos.push({ campo: 'DNI', valor: 'Dice que lo ha enviado' });
     return datos;
@@ -227,7 +241,7 @@
   const SEÑALES = {
     baja: [/no (voy a )?(pod|ir)/, /enferm|fiebre|me encuentro mal|malo|mala\b/, /cancel|darme de baja|no podr[ée]/],
     cambio: [/al final/, /ya no puedo|me ha salido|en vez de|mejor el|cambiar/, /\bpero el\b|\bs[ií] (puedo|sin problema)/],
-    interesado: [/disponib|libre/, /algo para|ten[eé]is algo|necesit[aá]is/, /oferta|vacante|trabaj|apunt|interesad/, /evento|feria|congreso/],
+    interesado: [/disponib|libre|puedo (todo|toda|los|el)\b/, /algo para|ten[eé]is algo|necesit[aá]is/, /oferta|vacante|trabaj|apunt|interesad/, /evento|feria|congreso/],
     documentos: [/\bdni\b|\bnie\b/, /seguridad social|n[uú]mero de cuenta|iban/, /document|contrato|n[oó]mina|\balta\b/, /qu[ée] (m[aá]s )?falta/],
     cierre: [/^(?:(?:ok|vale|perfecto|genial|gracias|muchas|mil|de acuerdo)[\s!.,👍😊🙏]*)+$/u]
   };
@@ -373,7 +387,7 @@ Reglas:
   button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #93c5fd;outline-offset:1px}
   @media(prefers-reduced-motion:reduce){.sk{animation:none}}
   </style>
-  <button class="fab" id="fab" title="Agenda Staff: proponer respuestas"><b>AS</b>Proponer respuesta</button>
+  <button class="fab" id="fab" title="Agenda Staff: proponer respuestas (Alt+R)"><b>AS</b>Proponer respuesta</button>
   <div class="p" id="p" hidden>
    <div class="h"><span class="as">AS</span><strong>Respuestas · ${NOMBRE_CANAL}</strong><button class="x" id="cerrar" aria-label="Cerrar">×</button></div>
    <div class="b">
@@ -398,7 +412,7 @@ Reglas:
     $('p').hidden = !si; $('fab').hidden = si;
     await guardar(K_ABIERTO, si);
     if (si && !marcoIA) { marcoIA = $('ia'); marcoIA.addEventListener('load', () => marcoIA.contentWindow.postMessage({ agendaIA: 'estado' }, '*')); marcoIA.src = chrome.runtime.getURL('ia-local.html'); }
-    if (si) { firma = firmaActual(); pintarConversacion(); pintarFicha(); pintarEstilo(); }
+    if (si) { firma = firmaActual(); pintarConversacion(); pintarFicha(); pintarEstilo(); proponerSiHay(); }
   }
 
   function pintarConversacion() {
@@ -529,11 +543,18 @@ Reglas:
   let firma = '';
   const firmaActual = () => location.href + '|' + claveFicha(web.contacto());
   setInterval(() => {
-    if (!extensionViva() || $('p').hidden) return;
+    if (!extensionViva()) return;
+    if ($('p').hidden) { $('fab').hidden = !hayConversacion(); return; }
     const f = firmaActual();
-    if (f !== firma) { firma = f; ultimo = null; $('res').innerHTML = ''; pintarConversacion(); pintarFicha(); }
+    if (f !== firma) { firma = f; ultimo = null; $('res').innerHTML = ''; pintarConversacion(); pintarFicha(); proponerSiHay(); }
   }, 1000);
+  // Al abrir el panel o cambiar de conversación, propone solo (es gratis e instantáneo).
+  function proponerSiHay() {
+    try { if (leerConversacion().mensajes.some(m => m.rol === 'candidato') && !window.getSelection()?.toString()) proponer(); } catch (_) {}
+  }
 
+  // Atajo: Alt+R abre o cierra el panel.
+  document.addEventListener('keydown', ev => { if (ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.code === 'KeyR') { ev.preventDefault(); abrir($('p').hidden); } }, true);
   leer(K_ABIERTO, false).then(si => si && abrir(true));
   window.__agendaRespuestasIATest = { tapar, aprender, plantillas, detectarDatos, clasificar, leerConversacion, claveFicha, telefono };
 })();
