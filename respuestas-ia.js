@@ -1,0 +1,539 @@
+// Agenda Staff · Respuestas sugeridas con IA (rama de prueba)
+// Se carga en WhatsApp Web, Gmail y Chatwoot. Lee SOLO la conversación que la persona tiene abierta
+// cuando pulsa «Proponer respuestas», y deja el texto elegido en el cuadro de respuesta.
+// Nunca envía mensajes: el envío siempre lo hace la persona.
+(() => {
+  if (window.__agendaRespuestasIA) return;
+  window.__agendaRespuestasIA = true;
+
+  const CANAL = /(^|\.)web\.whatsapp\.com$/.test(location.hostname) ? 'whatsapp'
+    : location.hostname === 'mail.google.com' ? 'gmail'
+    : /chatwoot/i.test(location.hostname) ? 'chatwoot' : null;
+  if (!CANAL) return;
+  const NOMBRE_CANAL = { whatsapp: 'WhatsApp Web', gmail: 'Gmail', chatwoot: 'Chatwoot' }[CANAL];
+  const K_ESTILO = 'respuestasIA.estilo';
+  const K_FICHAS = 'respuestasIA.fichas';
+  const K_ABIERTO = 'respuestasIA.panelAbierto';
+
+  // ---------- utilidades ----------
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const limpio = s => String(s ?? '').replace(/‎|‏/g, '').replace(/[ \t]+\n/g, '\n').trim();
+  const primero = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const emojiRe = /\p{Extended_Pictographic}/u;
+  const tapar = s => String(s)
+    .replace(/\b[XYZ]\d{7}[A-Z]\b/gi, '[NIE]').replace(/\b\d{8}[A-Z]\b/gi, '[DNI]')
+    .replace(/\bES\d{2}(?:[\s-]?\d{4}){5}\b/gi, '[IBAN]').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[CORREO]')
+    .replace(/(?:\+34[\s-]?)?\b[6789]\d{2}[\s-]?\d{2,3}[\s-]?\d{2,3}[\s-]?\d{0,2}\b/g, '[TELÉFONO]');
+  const telefono = s => { const m = String(s || '').match(/\+?\d[\d\s().-]{7,}\d/); if (!m) return ''; let d = m[0].replace(/\D/g, ''); if (d.length === 9) d = '34' + d; return d.length >= 9 ? '+' + d : ''; };
+  const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const extensionViva = () => !!chrome?.runtime?.id;
+  async function leer(k, def) { try { const r = await chrome.storage.local.get(k); return r[k] ?? def; } catch (_) { return def; } }
+  async function guardar(k, v) { try { await chrome.storage.local.set({ [k]: v }); } catch (_) {} }
+
+  // ---------- lectura de cada web ----------
+  const adaptadores = {
+    whatsapp: {
+      contacto() {
+        const h = document.querySelector('#main header');
+        const t = h?.querySelector('span[title]')?.getAttribute('title') || h?.querySelector('[dir="auto"]')?.textContent || '';
+        const nombre = limpio(t);
+        return { nombre, telefono: telefono(nombre) };
+      },
+      mensajes() {
+        const main = document.querySelector('#main');
+        if (!main) return [];
+        const out = [];
+        main.querySelectorAll('.message-in, .message-out').forEach(b => {
+          const nodo = b.querySelector('[data-pre-plain-text]');
+          const texto = limpio(b.querySelector('.selectable-text')?.innerText || nodo?.innerText || '');
+          if (!texto) return;
+          const pre = nodo?.getAttribute('data-pre-plain-text') || '';
+          const autor = limpio((pre.match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
+          out.push({ rol: b.classList.contains('message-out') ? 'equipo' : 'candidato', autor, texto });
+        });
+        return out;
+      },
+      cuadro() {
+        return document.querySelector('#main footer [contenteditable="true"][role="textbox"]') || document.querySelector('#main footer [contenteditable="true"]');
+      }
+    },
+    gmail: {
+      miCorreo() { return (document.title.match(/[\w.+-]+@[\w-]+\.[\w.]+/) || [])[0]?.toLowerCase() || ''; },
+      contacto() {
+        const yo = this.miCorreo();
+        const remit = [...document.querySelectorAll('.adn .gD[email], .gD[email]')].map(e => ({ correo: e.getAttribute('email').toLowerCase(), nombre: e.getAttribute('name') || e.textContent }));
+        const otro = remit.reverse().find(r => r.correo !== yo) || remit[0];
+        return otro ? { nombre: limpio(otro.nombre), correo: otro.correo } : { nombre: '' };
+      },
+      mensajes() {
+        const yo = this.miCorreo();
+        return [...document.querySelectorAll('div.adn')].map(m => {
+          const r = m.querySelector('.gD[email]');
+          const correo = r?.getAttribute('email')?.toLowerCase() || '';
+          const texto = limpio(m.querySelector('.a3s')?.innerText || '').slice(0, 3000);
+          return texto ? { rol: yo && correo === yo ? 'equipo' : 'candidato', autor: limpio(r?.getAttribute('name') || ''), texto } : null;
+        }).filter(Boolean);
+      },
+      cuadro() {
+        const c = [...document.querySelectorAll('div[contenteditable="true"][role="textbox"], div[contenteditable="true"][g_editable="true"]')].filter(visible);
+        return c[c.length - 1] || null;
+      }
+    },
+    chatwoot: {
+      contacto() {
+        const nombre = limpio(document.querySelector('.conversation-header .user--name, .conversation--header .user--name, [data-test-id="conversation-header"] h3, .conversation-header h3')?.textContent || '');
+        const tel = document.querySelector('a[href^="tel:"]')?.getAttribute('href')?.slice(4) || document.querySelector('.contact--details, .contact-info')?.innerText || '';
+        const correo = (document.querySelector('a[href^="mailto:"]')?.getAttribute('href') || '').slice(7).toLowerCase();
+        return { nombre, telefono: telefono(tel) || telefono(nombre), correo };
+      },
+      mensajes() {
+        const out = [];
+        // Versión clásica: <li class="left|right"> dentro de .conversation-panel
+        document.querySelectorAll('.conversation-panel > li.left, .conversation-panel > li.right').forEach(li => {
+          if (li.querySelector('.is-private, .bubble.is-private')) return;
+          const texto = limpio(li.querySelector('.message-text__wrap, .text-content, .bubble')?.innerText || '');
+          const autor = limpio(li.querySelector('.sender--name, .message__sender')?.textContent || '');
+          if (texto) out.push({ rol: li.classList.contains('right') ? 'equipo' : 'candidato', autor, texto });
+        });
+        if (out.length) return out;
+        // Versión nueva: burbujas con data-bubble-name y alineación por clase
+        document.querySelectorAll('[data-bubble-name]').forEach(b => {
+          const fila = b.closest('li, [class*="justify-"]');
+          if (/private|nota/i.test(b.getAttribute('data-bubble-name') || '')) return;
+          const texto = limpio(b.innerText || '');
+          const derecha = /justify-end|right/.test(fila?.className || '');
+          if (texto) out.push({ rol: derecha ? 'equipo' : 'candidato', autor: '', texto });
+        });
+        return out;
+      },
+      cuadro() {
+        return document.querySelector('.reply-box .ProseMirror[contenteditable="true"]') || document.querySelector('.ProseMirror[contenteditable="true"]') || document.querySelector('.reply-box textarea, textarea.input');
+      }
+    }
+  };
+  const web = adaptadores[CANAL];
+
+  function leerConversacion() {
+    const sel = limpio(window.getSelection?.().toString() || '');
+    const c = web.contacto();
+    let msgs = [];
+    try { msgs = web.mensajes(); } catch (_) {}
+    if (sel && !panel.contains(window.getSelection().anchorNode)) {
+      msgs = [{ rol: 'candidato', autor: '', texto: sel.slice(0, 3000) }];
+    }
+    return { contacto: c, mensajes: msgs.slice(-14), deSeleccion: !!sel };
+  }
+  const claveFicha = c => c.telefono ? 'tel:' + c.telefono : c.correo ? 'mail:' + c.correo : c.nombre ? 'nombre:' + c.nombre.toLowerCase() : '';
+
+  // ---------- escribir en el cuadro (sin enviar) ----------
+  function textoDe(el) { return el ? limpio(el.value ?? el.innerText ?? '') : ''; }
+  function escribir(el, texto) {
+    el.focus();
+    if (el.tagName === 'TEXTAREA') {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      set.call(el, texto);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+    const sel = window.getSelection();
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    if (CANAL === 'gmail') {
+      document.execCommand('insertHTML', false, esc(texto).replace(/\n/g, '<br>'));
+    } else {
+      document.execCommand('delete', false);
+      texto.split('\n').forEach((linea, i, todas) => {
+        if (linea) document.execCommand('insertText', false, linea);
+        if (i < todas.length - 1) document.execCommand('insertLineBreak', false) || document.execCommand('insertParagraph', false);
+      });
+    }
+    el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    const primeraLinea = texto.split('\n').find(Boolean) || '';
+    return textoDe(el).includes(primeraLinea.slice(0, 20));
+  }
+
+  // ---------- estilo de la persona y aprendizaje ----------
+  let nombreActual = '';
+  const estiloVacio = () => ({ saludo: '', despedida: '', emojis: null, breve: false, notas: '', aprendido: [], ejemplos: [] });
+  function aprender(estilo, original, enviado) {
+    const nuevos = [];
+    const lineas = s => s.split('\n').map(x => x.trim()).filter(Boolean);
+    const oe = emojiRe.test(original), se = emojiRe.test(enviado);
+    if (oe && !se && estilo.emojis !== false) { estilo.emojis = false; nuevos.push('Sin emojis'); }
+    if (!oe && se && estilo.emojis !== true) { estilo.emojis = true; nuevos.push('Con emojis'); }
+    const ol = lineas(original), sl = lineas(enviado), ultima = sl[sl.length - 1] || '';
+    if (sl.length > 1 && !ol.includes(ultima) && ultima.length <= 60) { estilo.despedida = ultima; nuevos.push(`Se despide con «${ultima}»`); }
+    const s0 = (sl[0] || '').match(/^[^,.!?]{1,30}[,.!?]/)?.[0], o0 = (ol[0] || '').match(/^[^,.!?]{1,30}[,.!?]/)?.[0];
+    if (s0 && o0 && s0 !== o0) { estilo.saludo = nombreActual && s0.includes(nombreActual) ? s0.replace(nombreActual, '{nombre}') : s0; nuevos.push(`Saluda con «${s0}»`); }
+    if (enviado.length < original.length * 0.6 && !estilo.breve) { estilo.breve = true; nuevos.push('Prefiere mensajes cortos'); }
+    for (const n of nuevos) {
+      const raiz = n.split('«')[0];
+      estilo.aprendido = estilo.aprendido.filter(x => x.split('«')[0] !== raiz);
+      estilo.aprendido.push(n);
+    }
+    estilo.aprendido = estilo.aprendido.slice(-12);
+    estilo.ejemplos = [...estilo.ejemplos.filter(e => e !== enviado), enviado].slice(-8);
+    return nuevos;
+  }
+
+  let vigilancia = null;
+  function vigilarEnvio(original) {
+    vigilancia?.parar();
+    let ultimo = original, inicio = Date.now(), el = web.cuadro();
+    // Se toma el texto justo antes de que la web lo envíe (al pulsar Intro o el botón de enviar).
+    const tomar = () => { const a = el && el.isConnected ? textoDe(el) : ''; if (a) ultimo = a; };
+    el?.addEventListener('input', tomar);
+    document.addEventListener('keydown', tomar, true);
+    document.addEventListener('pointerdown', tomar, true);
+    vigilancia = {
+      parar() { clearInterval(this.id); el?.removeEventListener('input', tomar); document.removeEventListener('keydown', tomar, true); document.removeEventListener('pointerdown', tomar, true); },
+      id: setInterval(async () => {
+        if (!extensionViva() || Date.now() - inicio > 15 * 60 * 1000) return vigilancia.parar();
+        const actual = el && el.isConnected ? textoDe(el) : '';
+        if (actual) { ultimo = actual; return; }
+        vigilancia.parar();
+        const estilo = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
+        const nuevos = ultimo.trim() !== original.trim() ? aprender(estilo, original, ultimo) : (estilo.ejemplos = [...estilo.ejemplos, ultimo].slice(-8), []);
+        await guardar(K_ESTILO, estilo);
+        if (nuevos.length) aviso('Aprendido de tu retoque: ' + nuevos.join(' · '));
+        pintarEstilo();
+      }, 500)
+    };
+  }
+
+  // ---------- respuestas tipo sin IA (gratis, en cualquier ordenador) ----------
+  const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+  function detectarDatos(texto) {
+    const t = texto.toLowerCase(), datos = [];
+    const talla = texto.match(/\btalla\s+(XXL|XL|XS|S|M|L|\d{2})\b/i);
+    if (talla) datos.push({ campo: 'Talla', valor: talla[1].toUpperCase() });
+    const ciudad = texto.match(/\b(?:[Ss]oy de|[Vv]ivo en|[Ee]stoy en)\s+([A-ZÁÉÍÓÚÑ][\wáéíóúñ]+(?:\s+(?:de\s+)?[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+)?)/);
+    if (ciudad) datos.push({ campo: 'Ciudad', valor: ciudad[1] });
+    const no = DIAS.filter(d => new RegExp(`no (puedo|podré|voy)[^.!?]*\\b${d}\\b|\\b${d}\\b[^.!?]*no (puedo|podré|voy)`).test(t));
+    const si = DIAS.filter(d => new RegExp(`\\b${d}\\b`).test(t) && !no.includes(d));
+    if (no.length) datos.push({ campo: 'No disponible', valor: no.join(', ') });
+    if (/fin de semana/.test(t) && !no.length) datos.push({ campo: 'Disponibilidad', valor: 'Fin de semana' });
+    else if (si.length) datos.push({ campo: 'Disponibilidad', valor: si.join(', ') });
+    const mes = t.match(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/);
+    if (mes && !si.length && /disponib|algo para|libre/.test(t)) datos.push({ campo: 'Disponibilidad', valor: mes[1][0].toUpperCase() + mes[1].slice(1) });
+    if (/\bcoche\b|carn[eé]t? de conducir|\bcarn[eé]\b/.test(t)) datos.push({ campo: 'Vehículo', valor: 'Coche o carné' });
+    if (/(os|te) (he )?(mand|envi)[ée]?[^.]*\bdni\b|\bdni\b[^.]*(mandado|enviado)/.test(t)) datos.push({ campo: 'DNI', valor: 'Dice que lo ha enviado' });
+    return datos;
+  }
+
+  // Cada tipo suma puntos por las expresiones que aparecen; gana el que más tenga.
+  const SEÑALES = {
+    baja: [/no (voy a )?(pod|ir)/, /enferm|fiebre|me encuentro mal|malo|mala\b/, /cancel|darme de baja|no podr[ée]/],
+    cambio: [/al final/, /ya no puedo|me ha salido|en vez de|mejor el|cambiar/, /\bpero el\b|\bs[ií] (puedo|sin problema)/],
+    interesado: [/disponib|libre/, /algo para|ten[eé]is algo|necesit[aá]is/, /oferta|vacante|trabaj|apunt|interesad/, /evento|feria|congreso/],
+    documentos: [/\bdni\b|\bnie\b/, /seguridad social|n[uú]mero de cuenta|iban/, /document|contrato|n[oó]mina|\balta\b/, /qu[ée] (m[aá]s )?falta/],
+    cierre: [/^(?:(?:ok|vale|perfecto|genial|gracias|muchas|mil|de acuerdo)[\s!.,👍😊🙏]*)+$/u]
+  };
+  function clasificar(t) {
+    let mejor = 'general', max = 0;
+    for (const [tipo, res] of Object.entries(SEÑALES)) {
+      const n = res.filter(r => r.test(t)).length + (tipo === 'baja' && /no (voy a )?(pod|ir)/.test(t) && /\b(al final s[ií]|s[ií] puedo)\b/.test(t) ? -2 : 0);
+      if (n > max) { max = n; mejor = tipo; }
+    }
+    return mejor;
+  }
+
+  const CUERPOS = {
+    interesado: ['Candidato interesado', [
+      ['Pregunta días', '¿Qué días tienes libres? Así te propongo lo que mejor te encaje.'],
+      ['Llamada', '¿Te viene bien que te llamemos y te contamos lo que tenemos?'],
+      ['Lo apunta', 'Te apuntamos como disponible y te escribimos en cuanto cerremos turnos.']]],
+    documentos: ['Duda sobre documentos', [
+      ['Explica', 'Para el alta necesitamos el DNI por las dos caras, el número de la Seguridad Social y el número de cuenta. Puedes mandarlo por aquí. El número de la Seguridad Social se puede pedir online en Importass.'],
+      ['Revisa', 'Lo reviso y te digo qué falta exactamente.'],
+      ['Confirma', 'Lo hemos recibido, gracias. Te avisamos si falta algo.']]],
+    cambio: ['Cambio de disponibilidad', [
+      ['Lo arregla', 'Gracias por avisar con tiempo. Lo cambiamos sin problema.'],
+      ['Confirma', 'Entendido, lo dejamos actualizado. ¿Te mantenemos en el resto de turnos?'],
+      ['Sustituto', 'Gracias por avisar. ¿Conoces a alguien que pudiera cubrir ese día?']]],
+    baja: ['Baja para un evento', [
+      ['Cuida', 'Gracias por avisar. Te quitamos de ese turno y que te mejores.'],
+      ['Sustituto', 'Lo dejamos anotado y buscamos quién te cubra. ¡Que te mejores!'],
+      ['Próximos', 'Sin problema. Avísanos cuando vuelvas a estar disponible y te tenemos en cuenta.']]],
+    cierre: ['Cierre', [
+      ['Cierra', '¡A ti!'],
+      ['Recuerda', 'Cualquier cosa, nos escribes por aquí.'],
+      ['Próximos', 'Te tenemos en cuenta para los próximos eventos.']]],
+    general: ['Consulta general', [
+      ['Cercana', 'Gracias por escribir. Lo miro y te digo algo en un rato.'],
+      ['Pide detalle', '¿Me das un poco más de detalle para ayudarte mejor?'],
+      ['Llamada', '¿Te viene bien que te llame y lo vemos?']]]
+  };
+  const EMOJI = { interesado: ' 🙌', documentos: ' 👍', cambio: ' 😊', baja: ' 💪', cierre: ' 😊', general: ' 😊' };
+
+  function plantillas(texto, nombre, estilo, ficha = {}) {
+    const tipo = clasificar(texto.toLowerCase());
+    const [etiquetaTipo, base] = CUERPOS[tipo];
+    const n = nombre || '';
+    const saludo = estilo.saludo ? estilo.saludo.replace('{nombre}', n).replace(/,\s*([!.:])/, '$1').trim() + (CANAL === 'gmail' ? '\n\n' : ' ')
+      : CANAL === 'gmail' ? `Hola${n ? ', ' + n : ''}:\n\n` : `¡Hola${n ? ', ' + n : ''}! `;
+    const despedida = estilo.despedida || (CANAL === 'gmail' ? 'Un saludo,' : '');
+    // Un toque personal con lo que ya sabéis: si ha trabajado antes con vosotros, se nota.
+    const conocido = (ficha.notas || []).length || Object.keys(ficha.datos || {}).length;
+    const toque = conocido && tipo === 'interesado' ? '¡Qué bien volver a leerte! ' : '';
+    const respuestas = base.map(([etiqueta, cuerpo], i) => {
+      let c = (i === 0 ? toque : '') + cuerpo;
+      if (estilo.breve) c = c.split(/(?<=[.!?])\s/)[0];
+      if (estilo.emojis) c += EMOJI[tipo];
+      return { etiqueta, texto: saludo + c + (despedida ? '\n\n' + despedida : '') };
+    });
+    return { tipo: etiquetaTipo, resumen: '', datos: detectarDatos(texto), respuestas };
+  }
+
+  // ---------- IA gratuita de Chrome (si el ordenador la tiene) ----------
+  const ESQUEMA = {
+    type: 'object',
+    properties: {
+      tipo: { type: 'string' }, resumen: { type: 'string' },
+      respuestas: { type: 'array', items: { type: 'object', properties: { etiqueta: { type: 'string' }, texto: { type: 'string' } }, required: ['etiqueta', 'texto'] } },
+      datos: { type: 'array', items: { type: 'object', properties: { campo: { type: 'string' }, valor: { type: 'string' } }, required: ['campo', 'valor'] } }
+    },
+    required: ['tipo', 'resumen', 'respuestas', 'datos']
+  };
+  const SISTEMA = `Eres el asistente de respuestas del equipo de RRHH de Workout Events, una empresa de personal para eventos en España. Propones respuestas que una persona del equipo revisará y enviará a mano.
+Reglas:
+- Escribe como la persona que responde: su saludo, su despedida, si usa emojis y la longitud de sus mensajes.
+- Trata al candidato como a una persona: usa con naturalidad lo que el equipo sabe de él.
+- Español de España, tuteo, frases cortas de chat (en correo, un correo breve).
+- No inventes horarios, sueldos, lugares ni fechas. Si hacen falta, pregunta o di que se confirmará.
+- Da exactamente tres respuestas con enfoques distintos. "etiqueta" son dos o tres palabras sobre el enfoque.
+- "datos": solo lo que el candidato dice claramente (Disponibilidad, Ciudad, Talla, Vehículo, Documento recibido). Nunca DNI, teléfono ni cuentas.`;
+
+  function peticionIA(contacto, mensajes, estilo, ficha, usuario) {
+    const lineas = mensajes.slice(-8).map(m => (m.rol === 'candidato' ? 'Candidato' : 'Equipo') + ': ' + tapar(m.texto).slice(0, 600));
+    const yo = usuario || 'la persona del equipo';
+    return [
+      `Canal: ${NOMBRE_CANAL}. Responde: ${yo}.`,
+      `Estilo de ${yo}: ${[...estilo.aprendido, estilo.saludo && `saluda con «${estilo.saludo.replace('{nombre}', primero(contacto.nombre))}»`, estilo.despedida && `se despide con «${estilo.despedida}»`, estilo.emojis === false && 'sin emojis', estilo.emojis === true && 'con algún emoji', estilo.breve && 'muy breve', estilo.notas && `instrucciones: ${estilo.notas}`].filter(Boolean).join('; ') || 'cercano y profesional'}.`,
+      estilo.ejemplos.length ? `Ejemplos de mensajes de ${yo}:\n${estilo.ejemplos.slice(-3).map(e => '- ' + tapar(e).slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
+      `Candidato: ${primero(contacto.nombre) || 'sin nombre'}.`,
+      `Lo que sabe el equipo: ${[...(ficha.notas || []).map(x => x.t), ...Object.entries(ficha.datos || {}).map(([k, v]) => `${k}: ${v}`)].join('; ') || 'nada todavía'}.`,
+      `Conversación:\n${lineas.join('\n')}`
+    ].filter(Boolean).join('\n\n');
+  }
+
+  let marcoIA = null, estadoIA = 'comprobando', pedidosIA = new Map();
+  window.addEventListener('message', ev => {
+    if (!marcoIA || ev.source !== marcoIA.contentWindow) return;
+    const m = ev.data || {};
+    if (m.agendaIA === 'estado') estadoIA = m.estado;
+    if (m.agendaIA === 'respuesta' && pedidosIA.has(m.id)) { pedidosIA.get(m.id)(m); pedidosIA.delete(m.id); }
+  });
+  function pedirIA(sistema, peticion) {
+    return new Promise(resolve => {
+      if (!marcoIA || estadoIA !== 'available') return resolve({ ok: false, error: estadoIA });
+      const id = Math.random().toString(36).slice(2);
+      const t = setTimeout(() => { pedidosIA.delete(id); resolve({ ok: false, error: 'tiempo' }); }, 60000);
+      pedidosIA.set(id, r => { clearTimeout(t); resolve(r); });
+      marcoIA.contentWindow.postMessage({ agendaIA: 'proponer', id, sistema, peticion, esquema: ESQUEMA }, '*');
+    });
+  }
+
+  // ---------- panel ----------
+  const host = document.createElement('div');
+  host.id = 'agenda-respuestas-ia';
+  host.style.cssText = 'all:initial;position:fixed;z-index:2147483000;right:0;top:0;';
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = `<style>
+  :host{color-scheme:light dark}
+  .fab,.p,.t{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:left;letter-spacing:normal}
+  button,input,select,textarea,pre{font-family:inherit}
+  *{box-sizing:border-box}[hidden]{display:none!important}
+  .fab{position:fixed;right:18px;bottom:${CANAL === 'whatsapp' ? 84 : 24}px;display:flex;align-items:center;gap:8px;border:0;border-radius:99px;background:#3b82f6;color:#fff;font-weight:600;line-height:1;padding:10px 16px 10px 10px;box-shadow:0 8px 24px rgba(15,23,42,.3);cursor:pointer;min-height:44px}
+  .fab b{width:26px;height:26px;border-radius:7px;background:#fff;color:#3b82f6;display:grid;place-items:center;font-size:11px}
+  .fab:hover{background:#2563eb}
+  .p{position:fixed;right:12px;top:12px;bottom:12px;width:min(380px,calc(100vw - 24px));display:flex;flex-direction:column;background:light-dark(#f8fafc,#0f172a);color:light-dark(#1e293b,#e2e8f0);border:1px solid light-dark(#e2e8f0,#334155);border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.35);overflow:hidden}
+  .h{display:flex;align-items:center;gap:8px;padding:10px 12px;background:light-dark(#fff,#111a2e);border-bottom:1px solid light-dark(#e2e8f0,#334155)}
+  .h .as{width:26px;height:26px;border-radius:7px;background:#3b82f6;color:#fff;display:grid;place-items:center;font-weight:700;font-size:11px}
+  .h strong{flex:1;font-size:14px}.x{border:0;background:none;color:inherit;font-size:20px;cursor:pointer;width:36px;height:36px;border-radius:8px}.x:hover{background:light-dark(#f1f5f9,#1e293b)}
+  .b{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+  h3{font-size:12px;margin:0 0 6px;color:light-dark(#64748b,#94a3b8);font-weight:600}
+  .box{background:light-dark(#fff,#111a2e);border:1px solid light-dark(#e2e8f0,#334155);border-radius:10px;padding:10px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}.chip{font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:light-dark(#eff6ff,#172554);color:#3b82f6}.chip.v{background:light-dark(#dcfce7,#14532d);color:light-dark(#166534,#bbf7d0)}
+  .btn{border:1px solid light-dark(#e2e8f0,#334155);background:light-dark(#fff,#111a2e);color:inherit;border-radius:8px;padding:7px 11px;min-height:36px;font-size:13px;font-weight:500;cursor:pointer}
+  .btn.pr{background:#3b82f6;border-color:#3b82f6;color:#fff}.btn.pr:hover{background:#2563eb}.btn:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .sg{margin-bottom:8px}.sg p{margin:0 0 8px;white-space:pre-wrap}.lab{font-size:12px;font-weight:600;color:light-dark(#64748b,#94a3b8);margin-bottom:3px}
+  .n{font-size:12px;color:light-dark(#64748b,#94a3b8);margin:0}
+  ul{margin:0;padding-left:18px}li{margin:2px 0}
+  .dat{list-style:none;padding:0}.dat li{display:flex;gap:8px;align-items:center}.dat span{color:light-dark(#64748b,#94a3b8);min-width:7em}
+  input[type=text],textarea,select{width:100%;font:inherit;font-size:14px;border:1px solid light-dark(#e2e8f0,#334155);border-radius:8px;padding:7px 9px;background:light-dark(#fff,#0b1120);color:inherit}
+  textarea{resize:vertical;min-height:54px}
+  details summary{cursor:pointer;font-size:12px;color:light-dark(#64748b,#94a3b8)}pre{white-space:pre-wrap;font-size:12px;line-height:1.4;background:light-dark(#fff,#0b1120);border:1px solid light-dark(#e2e8f0,#334155);border-radius:8px;padding:8px;max-height:220px;overflow:auto}
+  .err{background:light-dark(#fef3c7,#422006);color:light-dark(#92400e,#fde68a);border-radius:8px;padding:8px 10px;font-size:13px}
+  .sk{height:58px;border-radius:10px;margin-bottom:8px;background:linear-gradient(90deg,light-dark(#e2e8f0,#1e293b),light-dark(#fff,#334155),light-dark(#e2e8f0,#1e293b));background-size:200% 100%;animation:sk 1.2s linear infinite}@keyframes sk{to{background-position:-200% 0}}
+  .t{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:90vw}
+  button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #93c5fd;outline-offset:1px}
+  @media(prefers-reduced-motion:reduce){.sk{animation:none}}
+  </style>
+  <button class="fab" id="fab" title="Agenda Staff: proponer respuestas"><b>AS</b>Proponer respuesta</button>
+  <div class="p" id="p" hidden>
+   <div class="h"><span class="as">AS</span><strong>Respuestas · ${NOMBRE_CANAL}</strong><button class="x" id="cerrar" aria-label="Cerrar">×</button></div>
+   <div class="b">
+    <div id="conv"></div>
+    <div class="row"><button class="btn pr" id="proponer">Proponer respuestas</button><span class="n">Lee solo esta conversación. Si seleccionas un texto, usa ese.</span></div>
+    <iframe id="ia" title="IA de Chrome" style="border:0;width:100%;height:36px;display:block;background:transparent"></iframe>
+    <div id="res"></div>
+    <div id="ficha"></div>
+    <div id="estilo"></div>
+    <p class="n">Prueba gratuita de Agenda Staff. La ficha y tu estilo se guardan solo en este navegador. Nada sale del ordenador y nada se envía sin que tú lo pulses.</p>
+   </div>
+  </div>
+  <div class="t" id="toast" hidden></div>`;
+  const $ = id => root.getElementById(id);
+  const panel = host;
+  (document.body || document.documentElement).appendChild(host);
+
+  let ultimo = null; // { conversacion, clave, propuestas }
+  function aviso(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(aviso.h); aviso.h = setTimeout(() => e.hidden = true, 3500); }
+
+  async function abrir(si) {
+    $('p').hidden = !si; $('fab').hidden = si;
+    await guardar(K_ABIERTO, si);
+    if (si && !marcoIA) { marcoIA = $('ia'); marcoIA.addEventListener('load', () => marcoIA.contentWindow.postMessage({ agendaIA: 'estado' }, '*')); marcoIA.src = chrome.runtime.getURL('ia-local.html'); }
+    if (si) { firma = firmaActual(); pintarConversacion(); pintarFicha(); pintarEstilo(); }
+  }
+
+  function pintarConversacion() {
+    const { contacto, mensajes, deSeleccion } = leerConversacion();
+    const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
+    $('conv').innerHTML = `<h3>Conversación con ${esc(contacto.nombre || 'este contacto')}</h3><div class="box">${ult
+      ? `<p class="n">${deSeleccion ? 'Texto seleccionado' : 'Último mensaje del candidato'}:</p><p style="margin:4px 0 0;white-space:pre-wrap">${esc(ult.texto.slice(0, 240))}${ult.texto.length > 240 ? '…' : ''}</p>`
+      : `<p class="n">No encuentro mensajes en pantalla. Abre una conversación${CANAL === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p>`}</div>`;
+  }
+
+  async function pintarFicha() {
+    const c = web.contacto(), k = claveFicha(c);
+    if (!k) { $('ficha').innerHTML = ''; return; }
+    const fichas = await leer(K_FICHAS, {});
+    const f = fichas[k] || { notas: [], datos: {} };
+    const datos = Object.entries(f.datos || {});
+    $('ficha').innerHTML = `<h3>Lo que sabéis de ${esc(primero(c.nombre) || 'este contacto')}</h3><div class="box">
+     ${f.notas?.length || datos.length ? `<ul>${datos.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}${(f.notas || []).map((n, i) => `<li>${esc(n.t)} <button class="x" style="width:24px;height:24px;font-size:14px" data-borrar="${i}" aria-label="Borrar nota">×</button></li>`).join('')}</ul>` : '<p class="n">Sin ficha todavía. Apunta lo que sepáis (eventos, avisos, preferencias) y la IA lo tendrá en cuenta.</p>'}
+     <div class="row" style="margin-top:8px"><input type="text" id="nota" placeholder="Ej.: Prefiere que la llamen por la tarde" maxlength="200"><button class="btn" id="addNota">Añadir</button></div>
+     <p class="n" style="margin-top:6px">Clave: ${esc(k)}. No guardes DNI, cuentas ni datos de salud.</p></div>`;
+  }
+
+  async function pintarEstilo() {
+    const e = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
+    const { user } = await chrome.storage.local.get('user').catch(() => ({}));
+    const abierto = $('estilo').querySelector('details')?.open ? 'open' : '';
+    $('estilo').innerHTML = `<details ${abierto}><summary><b>Cómo hablo</b> · ${esc(user?.name || 'tu estilo')}${e.aprendido.length ? ` · ${e.aprendido.length} cosas aprendidas` : ''}</summary><div class="box" style="margin-top:6px">
+     <p class="n" style="margin-bottom:6px">Cada persona tiene su estilo en su Chrome. El saludo, la despedida y los emojis se aplican a todas las propuestas; las instrucciones las usa la IA de Chrome.</p>
+     <label class="n" style="display:block">Saludo<input type="text" id="eSal" value="${esc(e.saludo)}" placeholder="Ej.: ¡Hola, {nombre}! o Buenos días, {nombre}." maxlength="60"></label>
+     <label class="n" style="display:block;margin-top:6px">Despedida<input type="text" id="eDesp" value="${esc(e.despedida)}" placeholder="Ej.: Un abrazo 😊" maxlength="80"></label>
+     <div class="row" style="margin-top:6px"><label class="n" style="flex:1">Emojis<select id="eEmo"><option value="">Como en mis mensajes</option><option value="si" ${e.emojis === true ? 'selected' : ''}>Sí</option><option value="no" ${e.emojis === false ? 'selected' : ''}>No</option></select></label>
+     <label class="n" style="display:flex;gap:6px;align-items:center;margin-top:14px"><input type="checkbox" id="eBreve" ${e.breve ? 'checked' : ''}> Muy breve</label></div>
+     <label class="n" style="display:block;margin-top:6px">Instrucciones de cómo hablo<textarea id="eNotas" maxlength="400" placeholder="Ej.: Tuteo siempre, cercana, frases cortas. Nunca digo «estimado». Si es su primer evento, le doy la bienvenida.">${esc(e.notas)}</textarea></label>
+     ${e.aprendido.length ? `<p class="n" style="margin-top:6px">Aprendido de tus retoques:</p><div class="chips">${e.aprendido.map(a => `<span class="chip v">${esc(a)}</span>`).join('')}</div>` : ''}
+     <div class="row" style="margin-top:8px"><button class="btn pr" id="eGuardar">Guardar</button><button class="btn" id="eOlvidar">Olvidar lo aprendido</button></div></div></details>`;
+  }
+
+  function pintarPropuestas(r, error) {
+    $('res').innerHTML = (error ? `<div class="err">${esc(error)}</div>` : '') + (r ? `
+     <div><div class="chips" style="margin-bottom:6px"><span class="chip">${esc(r.tipo || 'Propuestas')}</span><span class="n">${r.ia ? 'Propuesto por la IA de Chrome' : 'Respuestas tipo'}</span></div>${r.resumen ? `<p style="margin:0 0 8px">${esc(r.resumen)}</p>` : ''}
+     ${(r.respuestas || []).map((x, i) => `<div class="box sg"><div class="lab">${esc(x.etiqueta)}</div><p>${esc(x.texto)}</p><div class="row"><button class="btn pr" data-usar="${i}">Usar esta</button><button class="btn" data-copiar="${i}">Copiar</button></div></div>`).join('')}
+     ${r.datos?.length ? `<h3 style="margin-top:4px">Datos detectados</h3><div class="box"><ul class="dat">${r.datos.map((d, i) => `<li><input type="checkbox" id="d${i}" checked><label for="d${i}" style="display:flex;gap:8px"><span>${esc(d.campo)}</span><b>${esc(d.valor)}</b></label></li>`).join('')}</ul><button class="btn" id="guardarDatos" style="margin-top:6px">Guardar en la ficha</button></div>` : ''}
+     </div>` : '');
+  }
+
+  async function proponer() {
+    if (!extensionViva()) return pintarPropuestas(null, 'La extensión se ha actualizado. Recarga esta pestaña.');
+    pintarConversacion();
+    const { contacto, mensajes } = leerConversacion();
+    const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
+    if (!ult) return pintarPropuestas(null, 'No encuentro ningún mensaje del candidato. Abre la conversación o selecciona su texto y vuelve a pulsar.');
+    nombreActual = primero(contacto.nombre);
+    const k = claveFicha(contacto);
+    const ficha = (await leer(K_FICHAS, {}))[k] || {};
+    const estilo = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
+    const { user } = await chrome.storage.local.get('user').catch(() => ({}));
+    let r = null, nota = '';
+    if (estadoIA === 'available') {
+      $('proponer').disabled = true;
+      $('res').innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div>';
+      const resp = await pedirIA(SISTEMA, peticionIA(contacto, mensajes, estilo, ficha, user?.name));
+      const v = resp.ok ? resp.resultado : null;
+      const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
+        .map(x => ({ etiqueta: String(x.etiqueta || 'Propuesta').slice(0, 40), texto: String(x.texto).slice(0, 1200) }));
+      if (lista.length) r = { tipo: String(v.tipo || 'Propuestas').slice(0, 40), resumen: String(v.resumen || '').slice(0, 240), respuestas: lista, ia: true,
+        datos: (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && !/dni|tel|iban|cuenta/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) })) };
+      else nota = 'La IA de Chrome no respondió esta vez; te dejo respuestas tipo.';
+      $('proponer').disabled = false;
+    }
+    if (!r) r = plantillas(ult.texto, nombreActual, estilo, ficha);
+    ultimo = { clave: k, contacto, propuestas: r };
+    pintarPropuestas(r, nota);
+  }
+
+  root.addEventListener('click', async ev => {
+    const t = ev.target.closest('button');
+    if (!t) return;
+    if (t.id === 'fab') return abrir(true);
+    if (t.id === 'cerrar') return abrir(false);
+    if (t.id === 'proponer') return proponer();
+    if (t.dataset.usar != null || t.dataset.copiar != null) {
+      const texto = ultimo?.propuestas?.respuestas?.[+(t.dataset.usar ?? t.dataset.copiar)]?.texto;
+      if (!texto) return;
+      if (t.dataset.usar != null) {
+        const el = web.cuadro();
+        if (el && escribir(el, texto)) { aviso('Revísalo y envíalo tú cuando quieras.'); vigilarEnvio(texto); return; }
+        aviso(el ? 'No he podido escribir en el cuadro: lo he copiado, pégalo con Ctrl+V.' : `Abre el cuadro de respuesta${CANAL === 'gmail' ? ' (pulsa Responder)' : ''}. Mientras, lo he copiado.`);
+      }
+      try { await navigator.clipboard.writeText(texto); if (t.dataset.copiar != null) aviso('Copiado'); vigilarEnvio(texto); } catch (_) { aviso('No se pudo copiar'); }
+      return;
+    }
+    if (t.id === 'guardarDatos' && ultimo?.clave) {
+      const fichas = await leer(K_FICHAS, {});
+      const f = fichas[ultimo.clave] || { nombre: ultimo.contacto.nombre, canal: CANAL, notas: [], datos: {} };
+      root.querySelectorAll('.dat input:checked').forEach(i => { const d = ultimo.propuestas.datos[+i.id.slice(1)]; if (d) f.datos[d.campo] = d.valor; });
+      f.actualizado = new Date().toISOString();
+      fichas[ultimo.clave] = f;
+      await guardar(K_FICHAS, fichas);
+      aviso('Guardado en la ficha'); pintarFicha();
+      return;
+    }
+    if (t.id === 'addNota' || t.dataset.borrar != null) {
+      const c = web.contacto(), k = claveFicha(c);
+      if (!k) return;
+      const fichas = await leer(K_FICHAS, {});
+      const f = fichas[k] || { nombre: c.nombre, canal: CANAL, notas: [], datos: {} };
+      if (t.id === 'addNota') { const v = limpio($('nota').value); if (!v) return; f.notas.push({ t: v.slice(0, 200), fecha: new Date().toISOString() }); }
+      else f.notas.splice(+t.dataset.borrar, 1);
+      f.actualizado = new Date().toISOString();
+      fichas[k] = f;
+      await guardar(K_FICHAS, fichas);
+      pintarFicha();
+      return;
+    }
+    if (t.id === 'eGuardar' || t.id === 'eOlvidar') {
+      const e = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
+      if (t.id === 'eOlvidar') { e.aprendido = []; e.ejemplos = []; e.saludo = ''; }
+      else { e.saludo = limpio($('eSal').value); e.despedida = limpio($('eDesp').value); e.emojis = { si: true, no: false }[$('eEmo').value] ?? null; e.breve = $('eBreve').checked; e.notas = limpio($('eNotas').value); }
+      await guardar(K_ESTILO, e);
+      aviso(t.id === 'eOlvidar' ? 'Olvidado' : 'Guardado: las propuestas ya usan tu estilo');
+      pintarEstilo();
+      if (ultimo) proponer();
+    }
+  });
+  root.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'nota') { ev.preventDefault(); $('addNota').click(); } ev.stopPropagation(); });
+
+  // Al cambiar de conversación, refrescar el panel abierto.
+  let firma = '';
+  const firmaActual = () => location.href + '|' + claveFicha(web.contacto());
+  setInterval(() => {
+    if (!extensionViva() || $('p').hidden) return;
+    const f = firmaActual();
+    if (f !== firma) { firma = f; ultimo = null; $('res').innerHTML = ''; pintarConversacion(); pintarFicha(); }
+  }, 1000);
+
+  leer(K_ABIERTO, false).then(si => si && abrir(true));
+  window.__agendaRespuestasIATest = { tapar, aprender, plantillas, detectarDatos, clasificar, leerConversacion, claveFicha, telefono };
+})();

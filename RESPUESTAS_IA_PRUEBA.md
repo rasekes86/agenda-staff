@@ -1,0 +1,54 @@
+# Prueba: respuestas sugeridas en WhatsApp Web, Gmail y Chatwoot (gratis)
+
+Rama de prueba. **No está en `main` ni en Chrome Web Store.** Sirve para probar la idea con el equipo antes de decidir.
+
+Todo es **gratuito**: no hay claves de pago, no hay servidor de IA y las conversaciones **no salen del ordenador**.
+
+## Qué hace
+
+- En **WhatsApp Web**, **Gmail** y **Chatwoot** (`chatwoot.workout-events.net`) aparece un botón azul **«AS Proponer respuesta»** abajo a la derecha.
+- Al pulsar **«Proponer respuestas»**, Agenda Staff lee **solo la conversación que tienes abierta** y propone tres respuestas.
+  - Si seleccionas un texto antes de pulsar, usa ese texto (sirve si la web cambia y no encuentra los mensajes).
+- **«Usar esta»** deja el texto en el cuadro de respuesta. **Nunca envía nada**: lo revisas, lo retocas y lo envías tú.
+- **Datos detectados**: ciudad, talla, días o meses de disponibilidad, si tiene coche, si dice que ya mandó el DNI. Se guardan en la ficha solo si pulsas «Guardar en la ficha».
+- **Ficha del candidato** («Lo que sabéis de…»): notas del equipo y datos guardados. Se identifica por teléfono, si no por correo y si no por nombre.
+
+## Cómo se escriben las propuestas
+
+1. **Respuestas tipo (todos los ordenadores).** Detectan de qué va el mensaje (candidato interesado, documentos, cambio de disponibilidad, baja, cierre o consulta general) y montan tres respuestas con el nombre del candidato y tu estilo.
+2. **IA de Chrome (ordenadores compatibles).** Chrome trae una IA propia (Gemini Nano, API Prompt) que funciona dentro del ordenador, entiende español y es gratuita. Si el ordenador la tiene, ella redacta las propuestas siguiendo tu forma de hablar y lo que sabéis del candidato. El panel muestra su estado y, la primera vez, un botón **«Activar»** que descarga el modelo (una sola vez).
+   - Requisitos: Chrome de escritorio (Windows 10/11, macOS 13+, Linux o Chromebook Plus), 16 GB de RAM y 4 núcleos, o tarjeta gráfica con más de 4 GB; unos 22 GB libres en disco.
+   - Si no se cumplen, se usan las respuestas tipo sin que nadie tenga que hacer nada.
+
+## «Cómo hablo» (estilo de cada persona)
+
+Cada persona configura su estilo en su Chrome, dentro del panel:
+
+- **Saludo** (por ejemplo `¡Buenas, {nombre}!`), **despedida**, **emojis** y **muy breve**: se aplican a todas las propuestas.
+- **Instrucciones de cómo hablo** (por ejemplo «Tuteo siempre, cercana, frases cortas. Nunca digo estimado»): las usa la IA de Chrome.
+- **Aprende de tus retoques**: si cambias el saludo o la despedida, quitas emojis o acortas antes de enviar, lo guarda y las siguientes propuestas ya lo usan. «Olvidar lo aprendido» lo borra.
+
+## Dónde se guardan los datos en esta prueba
+
+- Ficha y estilo: **solo en el navegador de cada persona** (`chrome.storage.local`). No se comparten con el equipo ni se suben a Supabase.
+- Es provisional: el siguiente paso es decidir cómo guardar una ficha compartida de candidatos (también los que solo tienen teléfono).
+
+## Probarla
+
+1. Descargar esta rama.
+2. `chrome://extensions` → Modo desarrollador → «Cargar descomprimida» → carpeta del repositorio. Conviene desactivar antes la versión de Chrome Web Store para no tener dos Agenda Staff a la vez.
+3. Abrir WhatsApp Web, Gmail o Chatwoot y pulsar el botón azul.
+
+## Limitaciones conocidas
+
+- WhatsApp Web y Chatwoot cambian su página a menudo. La lectura de mensajes está probada con copias simplificadas de cada web, **no con las webs reales**: puede que haya que ajustar algún selector la primera vez. Seleccionar el texto y pulsar «Proponer respuestas» funciona siempre.
+- La IA de Chrome está probada con una IA simulada (en el servidor de pruebas no hay modelo descargado). Hay que comprobarla en un ordenador compatible.
+- En Gmail hay que tener abierto el cuadro de respuesta (pulsar «Responder») para que «Usar esta» escriba en él; si no, copia el texto.
+- Condiciones de WhatsApp: la herramienta solo lee lo que tienes en pantalla cuando lo pides y no envía nada.
+
+## Pruebas
+
+```bash
+node tests/respuestas-ia-test.js
+```
+Carga la extensión en Chromium sobre copias de WhatsApp Web, Gmail y Chatwoot, sin IA y con una IA de Chrome simulada, y comprueba: tres propuestas, que no envía nada sola, que aprende la despedida retocada, que guarda notas en la ficha y que detecta los datos y el tipo de mensaje.
