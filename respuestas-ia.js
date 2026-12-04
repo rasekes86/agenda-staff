@@ -21,8 +21,8 @@
   function mensajesPorPosicion(zona, nombreContacto) {
     const caja = zona.getBoundingClientRect();
     const centro = caja.left + caja.width / 2;
-    let filas = [...zona.querySelectorAll('[role="row"]')].filter(el => !el.closest('header, footer')).slice(-30);
-    if (!filas.length) filas = [...zona.querySelectorAll('[data-pre-plain-text]')].filter(el => !el.closest('header, footer')).slice(-30);
+    let filas = [...zona.querySelectorAll('[role="row"]')].filter(el => !el.closest('header, footer')).slice(-40);
+    if (!filas.length) filas = [...zona.querySelectorAll('[data-pre-plain-text]')].filter(el => !el.closest('header, footer')).slice(-40);
     const vistos = new Set(), out = [];
     for (const fila of filas) {
       const nodo = fila.matches('[data-pre-plain-text]') ? fila : fila.querySelector('[data-pre-plain-text]');
@@ -39,7 +39,7 @@
       if (autor && nombreContacto && autor === nombreContacto) rol = 'candidato';
       out.push({ rol, autor, texto });
     }
-    return out.slice(-20);
+    return out.slice(-40);
   }
 
   // Resumen de la estructura de la página (sin textos ni datos) para ajustar la lectura si falla.
@@ -139,7 +139,7 @@
         let burbujas = [...main.querySelectorAll('.message-in, .message-out')].map(b => [b, b.classList.contains('message-out')]);
         if (!burbujas.length) burbujas = [...main.querySelectorAll('[data-id^="true_"], [data-id^="false_"]')]
           .filter(b => !b.parentElement?.closest('[data-id^="true_"], [data-id^="false_"]')).map(b => [b, b.getAttribute('data-id').startsWith('true_')]);
-        for (const [b, mio] of burbujas.slice(-30)) {
+        for (const [b, mio] of burbujas.slice(-40)) {
           const nodo = b.querySelector('[data-pre-plain-text]');
           const pre = nodo?.getAttribute('data-pre-plain-text') || '';
           const autor = limpio((pre.match(/\]\s*([^:]+):\s*$/) || [])[1] || '');
@@ -254,7 +254,7 @@
     if (sel) {
       msgs = [{ rol: 'candidato', autor: '', texto: sel.slice(0, 3000) }];
     }
-    return { contacto: c, mensajes: msgs.slice(-14), deSeleccion: !!sel };
+    return { contacto: c, mensajes: msgs.slice(-40), deSeleccion: !!sel };
   }
 
   // ---------- escribir en el cuadro (sin enviar) ----------

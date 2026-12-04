@@ -137,7 +137,12 @@ async function probar(conIA) {
     if (!conIA && url === 'https://web.whatsapp.com/') assert.ok(/Disponibilidad\s+Diciembre/.test(res), 'detecta disponibilidad: ' + res);
     if (!conIA && url.endsWith('/v3')) assert.ok(/Cambio de disponibilidad/.test(res) && /No disponible\s+sábado/.test(res), 'lee WhatsApp por posición: ' + res);
     if (url.endsWith('/v4')) assert.ok(/Carlos Director · en STAFF DELEGACIONES/.test(conv) && (conIA || /no puedo ir el sábado/.test(conv)) && !/okay|fiesta/.test(conv), 'grupo: quién escribe y sin la cita: ' + conv);
-    if (!conIA && url.endsWith('/v4')) assert.ok(/Baja para un evento/.test(res) && !/okay|fiesta/.test(res), 'grupo: propuestas del último mensaje: ' + res);
+    if (url.endsWith('/v4')) {
+      assert.equal(await panel.locator('[data-rel="companero"]').getAttribute('aria-pressed'), 'true', 'grupo del equipo: compañero');
+      if (!conIA) assert.ok(/Compañero/.test(res) && !/okay|fiesta|eventos que tenemos/.test(res), 'grupo: respuestas de compañero: ' + res);
+      await panel.click('[data-rel="candidato"]');
+      await panel.waitForFunction(() => /Baja para un evento/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('res').innerText), null, { timeout: 5000 });
+    }
     if (url.endsWith('/mail/u/0/')) assert.ok(!/600 111 222|Gestor|responsabilidad|responsable/.test(conv) && /seguridad social/.test(conv), 'Gmail sin firma ni aviso legal: ' + conv);
     if (url.endsWith('/conversations/2')) assert.ok(/Marta Gil/.test(conv) && !/Conversaciones|Dec 4/.test(conv), 'Chatwoot: nombre de la cabecera y sin hora: ' + conv);
     if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);

@@ -6,7 +6,7 @@
   const N = globalThis.RespuestasNucleo;
   const raiz = document.getElementById('respuestasIA');
   if (!N || !raiz || !globalThis.chrome?.tabs) return;
-  const { bloqueOtro, relevantes, K_DOC, idDoc, cargarDocEnFrases, esc, limpio, primero, leer, guardar, claveFicha, estiloVacio, plantillas, prepararFrase, sumarFrase, cosechar, importarTexto, peticionIA, sinMarcas, CUERPOS, ESQUEMA, SISTEMA, NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES } = N;
+  const { quienEs, bloqueOtro, relevantes, K_DOC, idDoc, cargarDocEnFrases, esc, limpio, primero, leer, guardar, claveFicha, estiloVacio, plantillas, prepararFrase, sumarFrase, cosechar, importarTexto, peticionIA, sinMarcas, CUERPOS, ESQUEMA, SISTEMA, NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES } = N;
   const SITIOS = [['whatsapp', /^https:\/\/web\.whatsapp\.com\//], ['gmail', /^https:\/\/mail\.google\.com\//], ['chatwoot', /^https:\/\/chatwoot\.workout-events\.net\//]];
   const canalDe = url => (SITIOS.find(([, re]) => re.test(url || '')) || [])[0] || null;
 
@@ -18,7 +18,7 @@
   .b{display:flex;flex-direction:column;gap:10px;padding:10px;border-top:1px solid var(--bor,#e2e8f0)}
   h3{font-size:11px;margin:0 0 5px;color:var(--txt2,#64748b);font-weight:700;text-transform:uppercase;letter-spacing:.03em}
   .box{background:var(--bg2,#f8fafc);border:1px solid var(--bor,#e2e8f0);border-radius:8px;padding:9px}
-  .chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(59,130,246,.15);color:#3b82f6}.chip.v{background:rgba(16,185,129,.15);color:#10b981}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(59,130,246,.15);color:#3b82f6}.chip.off{background:transparent;color:var(--txt2,#64748b);border:1px solid var(--bor,#e2e8f0)}button.chip{cursor:pointer;border:1px solid transparent;font:inherit;font-size:11px;font-weight:700}.chip.v{background:rgba(16,185,129,.15);color:#10b981}
   button,input,select,textarea{font:inherit;color:inherit}
   .btn{border:1px solid var(--bor,#e2e8f0);background:var(--bg,#fff);border-radius:7px;padding:6px 10px;min-height:32px;font-size:12px;font-weight:600;cursor:pointer}
   .btn:hover{border-color:#3b82f6}.btn.pr{background:#3b82f6;border-color:#3b82f6;color:#fff}.btn.pr:hover{background:#2563eb}.btn:disabled{opacity:.5;cursor:default}
@@ -153,7 +153,7 @@
     const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
     const quien = contacto.nombre || 'este contacto';
     $('conv').innerHTML = ult
-      ? `<div class="box" style="padding:7px 9px"><p class="n"><b>${esc(quien)}</b>${contacto.grupo ? ` · en ${esc(contacto.grupo)}` : ''}${deSeleccion ? ' · texto seleccionado' : ''}</p><p style="margin-top:2px">${esc(resumenIA || resumir(ult.texto))}</p></div>`
+      ? `<div class="box" style="padding:7px 9px"><p class="n"><b>${esc(quien)}</b>${contacto.grupo ? ` · en ${esc(contacto.grupo)}` : ''}${deSeleccion ? ' · texto seleccionado' : ''}</p><p style="margin-top:2px">${esc(resumenIA || resumir(ult.texto))}</p><p class="n" id="rel" style="margin-top:6px"></p></div>`
       : `<div class="box"><p class="n">No encuentro mensajes en pantalla. Abre una conversación${canal === 'gmail' ? ' (un correo)' : ''} o selecciona el texto del candidato.</p><p class="n" style="margin-top:4px">Si la conversación está abierta, pulsa «Copiar diagnóstico» y pégaselo a Claude.</p></div>`;
   }
 
@@ -232,6 +232,20 @@
   }
   const rellenar = t => { const n = ultimo?.nombre || ''; return n ? t.replace(/\{nombre\}/g, n) : t.replace(/,?\s*\{nombre\}/g, ''); };
 
+  // Con quién se habla: lo deduce solo y se puede cambiar con un clic (se recuerda para ese chat).
+  const K_REL = 'respuestasIA.relaciones';
+  const NOMBRES_REL = { companero: 'Compañero', trabajador: 'Trabajador', candidato: 'Candidato' };
+  const claveRel = c => c.grupo ? 'grupo:' + c.grupo + '|' + (c.nombre || '') : claveFicha(c);
+  async function relacionDe(contacto, mensajes) {
+    const fijada = (await leer(K_REL, {}))[claveRel(contacto)];
+    return fijada || quienEs(contacto, canal, mensajes);
+  }
+  function pintarRelacion(rel) {
+    const caja = $('rel');
+    if (!caja) return;
+    caja.innerHTML = 'Hablas con: ' + Object.entries(NOMBRES_REL).map(([k, v]) => `<button class="chip${k === rel ? '' : ' off'}" data-rel="${k}" aria-pressed="${k === rel}">${v}</button>`).join(' ');
+  }
+
   // ---------- proponer ----------
   async function proponer(automatico) {
     if (!automatico || !lectura) { const l = await hablar({ ria: 'leer' }); if (l) { lectura = l; firma = l.firma; } }
@@ -252,7 +266,9 @@
     const conv = claveConversacion(lectura);
     // Se contesta a lo último que ha escrito la otra persona (todos sus mensajes seguidos).
     const bloque = bloqueOtro(mensajes).map(m => m.texto).join('\n');
-    const base = plantillas(bloque || ult.texto, nombre, estilo, ficha, frases, dichos, canal, conv, enCurso);
+    const relacion = await relacionDe(contacto, mensajes);
+    pintarRelacion(relacion);
+    const base = plantillas(bloque || ult.texto, nombre, estilo, ficha, frases, dichos, canal, conv, enCurso, relacion);
     const utiles = relevantes(bloque, frases, canal, dichos, 5);
     pintarDoc(bloque, frases, dichos);
     // Primero, al instante, vuestras frases y las respuestas tipo.
@@ -262,7 +278,7 @@
     if (estadoIA !== 'available' || base.fija) return;
     const turno = ++turnoIA;
     $('iaTxt').textContent = 'La IA de Chrome está redactando otras propuestas…';
-    const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, utiles, canal));
+    const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, relacion === 'companero' ? [] : utiles, canal, relacion));
     pintarIA(estadoIA);
     if (turno !== turnoIA || ultimo?.conv !== conv) return; // ya se cambió de conversación
     const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
@@ -271,7 +287,7 @@
     // Si hay una respuesta del documento o del equipo que encaja, se queda junto a las de la IA.
     const propia = base.respuestas.find(r => r.propia);
     const respuestas = propia ? [...lista.slice(0, 2), propia] : [...lista, ...base.respuestas].slice(0, 3);
-    const datos = (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && /^(disponib|ciudad|talla|veh[ií]culo|documento)/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) }));
+    const datos = relacion === 'companero' ? [] : (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && /^(disponib|ciudad|talla|veh[ií]culo|documento)/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) }));
     ultimo = { clave: k, contacto, nombre, conv, propuestas: { tipo: base.tipo, clave: base.clave, resumen: '', respuestas, ia: true, datos: datos.length ? datos : base.datos } };
     pintarPropuestas(ultimo.propuestas);
   }
@@ -311,6 +327,12 @@
     const t = ev.target.closest('button');
     if (!t) return;
     if (t.id === 'proponer') return proponer(false);
+    if (t.dataset.rel && lectura) {
+      const rels = await leer(K_REL, {});
+      rels[claveRel(lectura.contacto)] = t.dataset.rel;
+      await guardar(K_REL, rels);
+      return proponer(false);
+    }
     if (t.id === 'iaActivar') { try { pintarIA('downloading'); const s = await crearIA(); s.destroy(); pintarIA('available'); } catch (_) { await comprobarIA(); } return; }
     if (t.id === 'diag') { const d = await hablar({ ria: 'diagnostico' }); aviso(d?.texto && await copiar(d.texto) ? 'Diagnóstico copiado: pégalo en el chat con Claude' : 'No se pudo copiar'); return; }
     if (t.dataset.docUsar != null || t.dataset.docCopiar != null) {

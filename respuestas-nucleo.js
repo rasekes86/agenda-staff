@@ -352,10 +352,27 @@
     general: [['Lo miro', 'Vale, déjame que lo mire y te digo.'], ['Entendido', 'Entendido, gracias por contármelo.'], ['Confirmo', 'Perfecto, ahora lo confirmo y te escribo.']],
     autocandidatura: [['Bolsa', '¡Gracias por pensar en nosotros! Te recomiendo inscribirte en empleo.workout-group.com para que te tengamos en la bolsa.']]
   };
+  // Respuestas entre compañeros: cortas y de confianza, según lo que se dice.
+  function respuestasCompanero(texto, semilla = '') {
+    const t = String(texto).toLowerCase();
+    const op = [];
+    if (/ja(ja)+|ji(ji)+|😂|🤣|xd\b/.test(t)) op.push(['Risa', 'Jajajaja 😂'], ['Broma', 'Jajaja qué arte 🤣']);
+    if (/gracias|graci/.test(t)) op.push(['De nada', '¡A ti! 😊'], ['Nada', '¡Nada! Para eso estamos']);
+    if (/finde|fin de semana|puente|vacacion|disfrut|descans/.test(t)) op.push(['Finde', '¡Igualmente! Disfrutad mucho 🥳'], ['Descanso', '¡Gracias! A descansar, que nos lo hemos ganado']);
+    if (/suerte|[aá]nimo/.test(t)) op.push(['Gracias', '¡Gracias! A ver qué tal se da 💪'], ['Ánimo', 'Gracias guapa, ya os cuento']);
+    if (/\?|¿/.test(t)) op.push(['Lo miro', 'Lo miro ahora y te digo'], ['Confirmo', 'Déjame que lo confirme y te digo algo'], ['Respuesta', 'Sí, en un rato te lo paso']);
+    if (/pongo|puesto|subid|mandad|enviad|hecho|listo|ok\b|perfecto|vale\b/.test(t)) op.push(['Ok', '¡Perfecto, gracias!'], ['Genial', 'Genial, mil gracias 🙌']);
+    if (/necesit|urgente|cubrir|falta|apunt|buscar|gente/.test(t)) op.push(['Ayuda', 'Vale, miro a quién tengo disponible y te digo'], ['Busco', 'Me pongo con ello y te aviso']);
+    const generales = [['Ok', '¡Perfecto!'], ['Lo vemos', 'Vale, lo vemos'], ['Gracias', '¡Gracias!']];
+    const vistas = new Set();
+    const elegidas = barajar(op, semilla).concat(generales).filter(([, x]) => !vistas.has(x) && vistas.add(x)).slice(0, 3);
+    return { tipo: 'Compañero', clave: 'companero', resumen: '', datos: [], respuestas: elegidas.map(([etiqueta, texto]) => ({ etiqueta, texto })) };
+  }
   // Qué frases guardadas se proponen: las pegadas siempre; las enviadas o leídas, solo en la misma web,
   // y las leídas cuando se repiten o son una respuesta completa.
   const fraseUtil = (f, canal) => f.o === 'importada' || (f.o === 'doc' && canal === 'chatwoot') || (f.c === canal && (f.o === 'enviada' || f.n >= 2 || f.t.length >= 40));
-  function plantillas(texto, nombre, estilo, ficha = {}, frases = {}, yaDicho = '', CANAL = 'whatsapp', semilla = '', enCurso = false) {
+  function plantillas(texto, nombre, estilo, ficha = {}, frases = {}, yaDicho = '', CANAL = 'whatsapp', semilla = '', enCurso = false, relacion = 'candidato') {
+    if (relacion === 'companero') return respuestasCompanero(texto, semilla);
     const tipo = clasificar(texto.toLowerCase());
     if (CANAL === 'gmail' && tipo === 'autocandidatura') return { tipo: 'Autocandidatura', clave: tipo, resumen: '', datos: detectarDatos(texto), respuestas: correoAutocandidatura(nombre || ''), fija: true };
     const [etiquetaTipo, base] = CUERPOS[tipo];
@@ -422,13 +439,31 @@ Reglas:
     while (j > 0 && mensajes[j - 1].rol === 'candidato' && i - j < 5) j--;
     return mensajes.slice(j, i + 1);
   }
-  function peticionIA(contacto, mensajes, estilo, ficha, usuario, frasesTipo = [], canal = 'whatsapp') {
+  // ¿Con quién se habla? Compañero del equipo, trabajador o candidato.
+  // Automático por pistas (nombres con «Staff», «RRHH», «WO»…, grupos del equipo, correos de la empresa);
+  // la persona lo puede cambiar con un clic y se recuerda para ese chat.
+  const PISTA_EQUIPO = /\b(staff|rrhh|wo|workout|montaje|coordinador[a]?|coord|director[a]?|gestor[a]?|delegaci[oó]n|delegado|oficina|team|equipo|personal de guardia)\b/i;
+  function quienEs(contacto = {}, canal = 'whatsapp', mensajes = []) {
+    if (canal === 'gmail') return /@workout[-\w]*\./i.test(contacto.correo || '') ? 'companero' : 'candidato';
+    if (canal === 'chatwoot') return 'trabajador';
+    if (contacto.grupo && PISTA_EQUIPO.test(contacto.grupo)) return 'companero';
+    if (PISTA_EQUIPO.test(contacto.nombre || '')) return 'companero';
+    const autores = mensajes.filter(m => m.rol === 'candidato' && m.autor).map(m => m.autor);
+    if (autores.length && autores.filter(a => PISTA_EQUIPO.test(a)).length >= autores.length / 2) return 'companero';
+    return 'candidato';
+  }
+  const RELACION = {
+    companero: 'Es un COMPAÑERO del equipo de Workout Events (no es un candidato ni un trabajador): háblale como a una compañera de trabajo, con confianza, sin explicarle procesos de selección ni ofrecerle trabajo.',
+    trabajador: 'Es un TRABAJADOR o candidato de eventos que escribe a la empresa: cercano y claro, resolviendo su duda concreta.',
+    candidato: 'Es un CANDIDATO o trabajador de eventos: cercano y claro, resolviendo su duda concreta.'
+  };
+  function peticionIA(contacto, mensajes, estilo, ficha, usuario, frasesTipo = [], canal = 'whatsapp', relacion = 'candidato') {
     const yo = usuario || 'la persona del equipo';
     const otro = primero(contacto.nombre) || 'la otra persona';
-    const lineas = mensajes.slice(-12).map(m => (m.rol === 'candidato' ? (m.autor || otro) : yo) + ': ' + tapar(m.texto).slice(0, 500).replace(/\n+/g, ' / '));
+    const lineas = mensajes.slice(-25).map(m => (m.rol === 'candidato' ? (m.autor || otro) : yo) + ': ' + tapar(m.texto).slice(0, 400).replace(/\n+/g, ' / '));
     return [
       `Medio: ${MEDIO[canal] || canal}`,
-      `Responde ${yo} a ${contacto.nombre || otro}${contacto.grupo ? ` en el grupo «${contacto.grupo}»` : ''}.`,
+      `Responde ${yo} a ${contacto.nombre || otro}${contacto.grupo ? ` en el grupo «${contacto.grupo}» (en un grupo hablan varias personas: fíjate en quién dice qué)` : ''}. ${RELACION[relacion] || ''}`,
       `Estilo de ${yo}: ${[...estilo.aprendido, estilo.saludo && `saluda con «${estilo.saludo.replace('{nombre}', otro)}»`, estilo.despedida && `se despide con «${estilo.despedida}»`, estilo.emojis === false && 'sin emojis', estilo.emojis === true && 'con algún emoji', estilo.breve && 'muy breve', estilo.notas && `instrucciones: ${estilo.notas}`].filter(Boolean).join('; ') || 'cercano y profesional'}.`,
       frasesTipo.length ? `Respuestas del equipo que pueden servir para esto (úsalas si encajan con lo que pregunta, adaptándolas; si no encajan, ignóralas):\n${frasesTipo.slice(0, 5).map(f => '- ' + f.t.slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
       `Lo que sabe el equipo de ${otro}: ${[...(ficha.notas || []).map(x => x.t), ...Object.entries(ficha.datos || {}).map(([k, v]) => `${k}: ${v}`)].join('; ') || 'nada todavía'}.`,
@@ -441,6 +476,6 @@ Reglas:
     NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES,
     esc, limpio, primero, tapar, telefono, visible, leer, guardar, claveFicha,
     estiloVacio, aprender, detectarDatos, clasificar, CUERPOS, plantillas, correoAutocandidatura, aHTML, sinMarcas,
-    bloqueOtro, prepararFrase, sumarFrase, cosechar, importarTexto, K_DOC, idDoc, cargarDocEnFrases, seccionesDoc, relevantes, barajar, ESQUEMA, SISTEMA, peticionIA
+    quienEs, bloqueOtro, prepararFrase, sumarFrase, cosechar, importarTexto, K_DOC, idDoc, cargarDocEnFrases, seccionesDoc, relevantes, barajar, ESQUEMA, SISTEMA, peticionIA
   });
 })();
