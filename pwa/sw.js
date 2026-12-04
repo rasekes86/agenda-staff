@@ -1,6 +1,6 @@
 /* Agenda Staff móvil: guarda la "carcasa" de la app para que abra rápido y sin conexión.
    Los datos (Supabase) siempre van por red; nunca se guardan en caché. */
-const CACHE = 'agenda-staff-pwa-v1';
+const CACHE = 'agenda-staff-pwa-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', event => {

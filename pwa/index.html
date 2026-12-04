@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
-<meta name="description" content="Agenda Staff en el móvil: agenda y Notas Staff para la guardia.">
+<meta name="description" content="Agenda Staff en el móvil: editor de PDF, firmas y Notas Staff para la guardia.">
 <title>Agenda Staff</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -69,7 +69,6 @@
   .hint{font-size:11.5px;color:var(--txt2);margin:0 2px 12px}
   .card.important{border-left:4px solid var(--red);background:rgba(228,35,32,.10)}
   .card.important strong{font-weight:800}
-  .fab{position:fixed;right:18px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:6;width:56px;height:56px;border-radius:50%;border:0;background:var(--pri);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
   /* hoja para añadir evento */
   .sheet-bg{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
   .sheet{width:100%;max-width:560px;background:var(--bg2);border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
@@ -84,6 +83,47 @@
   .install{display:flex;gap:10px;align-items:center;padding:12px;border-radius:12px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.4);margin-bottom:12px;font-size:13px}
   .install .btn{height:36px;font-size:13px}
   .refresh{border:0;background:none;color:var(--txt2);font-size:13px;padding:6px}
+  nav button{font-size:10.5px}
+  .search{display:flex;gap:8px;margin-bottom:10px}
+  .search .input{flex:1}
+  .feedback{font-size:13px;color:var(--txt2);margin:2px 2px 10px}
+  .feedback.err{color:#fca5a5}
+  .sig-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sig{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;background:var(--bg2);border:1px solid var(--bor);text-align:left}
+  .sig img{width:100%;height:70px;object-fit:contain;background:#fff;border-radius:8px}
+  .sig span{font-size:12.5px;font-weight:600;word-break:break-word}
+  .sig-view{display:flex;flex-direction:column;gap:12px}
+  .sig-view img{width:100%;max-height:240px;object-fit:contain;background:#fff;border-radius:12px;padding:8px}
+  .chips{display:flex;flex-direction:column;gap:6px}
+  .chip{padding:12px;border-radius:10px;background:var(--bg2);border:1px solid var(--bor);text-align:left;font-weight:600}
+  select.input{appearance:auto}
+  /* editor */
+  .ed-start{display:flex;flex-direction:column;gap:12px;margin-top:20px}
+  .ed-open{display:flex;align-items:center;justify-content:center;height:56px;font-size:17px;cursor:pointer}
+  .ed-top{display:flex;align-items:center;gap:10px;margin:4px 2px 10px}
+  .ed-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .link{border:0;background:none;color:#93c5fd;font-weight:600;font-size:14px;padding:4px}
+  .ed-usetpl{width:100%;margin-bottom:10px}
+  .ed-fill{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--bor);margin-bottom:12px}
+  .ed-tpl{display:flex;align-items:center;gap:8px}.ed-tpl strong{flex:1}
+  .ed-lbl{font-size:12.5px;color:var(--txt2);margin-top:4px}
+  textarea.input{height:auto;padding:10px 12px;resize:vertical;line-height:1.35}
+  .ed-tools{display:flex;gap:8px;position:sticky;top:57px;z-index:4;background:var(--bg);padding:8px 0}
+  .ed-tool{flex:1;height:42px;border-radius:10px;border:1px solid var(--bor);background:var(--bg2);color:var(--txt);font-weight:700;font-size:14px}
+  .ed-tool.on{background:var(--pri);border-color:var(--pri);color:#fff}
+  .ed-hint{margin-bottom:8px}
+  .ed-pages{display:flex;flex-direction:column;align-items:center;gap:12px}
+  .ed-page{position:relative;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+  .ed-page canvas{display:block}
+  .ed-layer{position:absolute;inset:0}
+  .ed-el{position:absolute;display:flex;align-items:center;touch-action:none;border:1px dashed transparent;border-radius:3px;overflow:visible;user-select:none}
+  .ed-el span{white-space:nowrap;line-height:1;font-family:Helvetica,Arial,sans-serif}
+  .ed-el img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+  .ed-el:not(.ph){border-color:rgba(59,130,246,.35)}
+  .ed-el.sel{border:2px solid var(--pri)}
+  .ed-el.ph{border:1.5px dashed #f59e0b;background:rgba(245,158,11,.14);color:#92400e;font-size:9px;font-weight:700;padding:0 3px;overflow:hidden;white-space:nowrap}
+  .ed-generate{width:100%;height:52px;font-size:16px;margin:16px 0 8px}
+  .ed-tpl-list{max-height:50vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -116,9 +156,14 @@
         <button class="btn" id="installBtn">Instalar</button>
       </div>
 
-      <div id="tab-agenda">
-        <div class="section-title"><h2>Agenda</h2></div>
-        <div id="agendaList"></div>
+      <div id="tab-editor"></div>
+
+      <div id="tab-firmas" hidden>
+        <div class="section-title"><h2>Firmas</h2></div>
+        <form class="search" id="sigForm" role="search"><input class="input" id="sigQuery" type="search" placeholder="Buscar por nombre o apellido…" aria-label="Buscar firma"><button class="btn">Buscar</button></form>
+        <p class="feedback" id="sigFeedback">Escribe al menos 2 letras para buscar una firma.</p>
+        <div id="sigResults" class="sig-grid"></div>
+        <div id="sigView" class="sig-view" hidden></div>
       </div>
 
       <div id="tab-notas" hidden>
@@ -131,45 +176,24 @@
         <div id="notesList"></div>
       </div>
     </main>
-    <button class="fab" id="fab" aria-label="Añadir evento">+</button>
     <nav><div class="in" role="tablist">
-      <button role="tab" aria-selected="true" data-tab="agenda"><span>📅</span>Agenda</button>
+      <button role="tab" aria-selected="true" data-tab="editor"><span>📄</span>Editor</button>
+      <button role="tab" aria-selected="false" data-tab="firmas"><span>✍️</span>Firmas</button>
       <button role="tab" aria-selected="false" data-tab="notas"><span>📝</span>Notas Staff<em class="badge" id="notesBadge" hidden></em></button>
     </div></nav>
   </section>
 </div>
 
-<!-- Añadir evento -->
-<div class="sheet-bg" id="sheet" hidden>
-  <form class="sheet" id="eventForm">
-    <h2>Nuevo evento</h2>
-    <div class="field"><label for="evTitle">Título</label><input class="input" id="evTitle" required maxlength="200"></div>
-    <div class="row">
-      <div class="field"><label for="evDate">Fecha</label><input class="input" id="evDate" type="date" required></div>
-      <div class="field"><label for="evTime">Hora</label><input class="input" id="evTime" type="time"></div>
-    </div>
-    <div class="types" role="radiogroup" aria-label="Tipo">
-      <label><input type="radio" name="evColor" value="#3b82f6" checked> 🔵 Pendiente</label>
-      <label><input type="radio" name="evColor" value="#ef4444"> 🔴 Servicios</label>
-      <label><input type="radio" name="evColor" value="#f59e0b"> 🟠 Entrevista</label>
-    </div>
-    <label class="toggle"><input type="checkbox" id="evPublic"> Visible para todos</label>
-    <div class="row">
-      <button type="button" class="btn btn-ghost" id="evCancel" style="flex:1">Cancelar</button>
-      <button class="btn" style="flex:1">Guardar</button>
-    </div>
-  </form>
-</div>
-
 <div class="toast" id="toast" role="status" hidden></div>
 
+<script src="editor.js"></script>
 <script>
 'use strict';
 const SUPABASE_URL = 'https://iugutcsukxkxlgpkmzxt.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1Z3V0Y3N1a3hreGxncGttenh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzc5OTExMjksImV4cCI6MjA1MzU2NzEyOX0.PpolAzqqXNBOhRlUVzplqkKeGQxzfed4gH377CidVJE';
 const DAYS_AHEAD = 14, NOTE_DAYS = 7;
 const $ = id => document.getElementById(id);
-let session = null, user = null, tab = 'agenda';
+let session = null, user = null, tab = 'editor';
 
 /* ---------- utilidades ---------- */
 function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600);}
@@ -222,51 +246,6 @@ function logout(){
   session=user=null;save(null);showLogin();
 }
 
-/* ---------- agenda ---------- */
-async function loadAgenda(){
-  const list=$('agendaList');
-  const from=isoDate(new Date()), toD=new Date();toD.setDate(toD.getDate()+DAYS_AHEAD);
-  try{
-    const q=`calendar_events?select=id,title,date,time,color,completed,user_id,user_name,is_public&or=(user_id.eq.${user.id},is_public.eq.true)&date=gte.${from}&date=lte.${isoDate(toD)}&order=date.asc&order=time.asc`;
-    const r=await api(q);if(!r.ok)throw new Error();
-    const rows=await r.json();
-    list.replaceChildren();
-    if(!rows.length){list.append(el('p','empty','No hay eventos en las próximas dos semanas. Pulsa + para añadir uno.'));return;}
-    const byDay={};rows.forEach(ev=>(byDay[ev.date]=byDay[ev.date]||[]).push(ev));
-    for(const [date,evs] of Object.entries(byDay)){
-      const d=new Date(date+'T12:00:00'),today=isoDate(new Date())===date;
-      const box=el('div','day');const h=el('h3');
-      h.append(today?Object.assign(el('b'),{textContent:'Hoy · '}):'',d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}));
-      box.append(h);
-      for(const ev of evs){
-        const c=el('div','card'+(ev.completed?' done':''));
-        const dot=el('span','dot');dot.style.background=ev.completed?'#86efac':(/^#[0-9a-f]{6}$/i.test(ev.color)?ev.color:'#3b82f6');
-        const t=el('div','t');t.append(el('strong',null,ev.title));
-        const meta=[ev.time?ev.time.slice(0,5):null, ev.user_id!==user.id&&ev.user_name?'por '+ev.user_name:null, ev.is_public?'🌍 público':null].filter(Boolean).join(' · ');
-        if(meta)t.append(el('small',null,meta));
-        c.append(dot,t);
-        if(ev.user_id===user.id){
-          const chk=el('button','chk',ev.completed?'✓':'');chk.setAttribute('aria-label',ev.completed?'Marcar como pendiente':'Marcar como hecho');
-          chk.onclick=async()=>{chk.disabled=true;const r=await api(`calendar_events?id=eq.${encodeURIComponent(ev.id)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({completed:!ev.completed})});if(!r.ok)toast('No se pudo actualizar');loadAgenda();};
-          c.append(chk);
-        }
-        box.append(c);
-      }
-      list.append(box);
-    }
-  }catch{list.replaceChildren(el('p','empty','No se pudo cargar la agenda. Comprueba la conexión y pulsa ↻.'));}
-}
-function openSheet(){$('evDate').value=isoDate(new Date());$('evTime').value='';$('evTitle').value='';$('evPublic').checked=false;$('sheet').hidden=false;setTimeout(()=>$('evTitle').focus(),50);}
-async function saveEvent(e){
-  e.preventDefault();
-  const title=$('evTitle').value.trim();if(!title)return;
-  const body={id:Date.now().toString(36)+Math.random().toString(36).slice(2),title,date:$('evDate').value,time:$('evTime').value||null,description:null,
-    color:document.querySelector('input[name=evColor]:checked').value,completed:false,user_id:user.id,user_name:user.name,is_public:$('evPublic').checked};
-  const r=await api('calendar_events',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(body)});
-  if(!r.ok){toast('No se pudo guardar el evento');return;}
-  $('sheet').hidden=true;toast('Evento guardado');loadAgenda();
-}
-
 /* ---------- Notas Staff ---------- */
 async function loadNotes(){
   const list=$('notesList');
@@ -302,18 +281,69 @@ async function addNote(e){
   $('noteInput').value='';loadNotes();
 }
 
+/* ---------- Firmas ---------- */
+const sigCache=new Map();
+async function searchSignatures(e){
+  e?.preventDefault();
+  const q=$('sigQuery').value.trim(), fb=$('sigFeedback'), grid=$('sigResults');
+  $('sigView').hidden=true;grid.hidden=false;
+  const token=q.split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort((a,b)=>b.length-a.length)[0]||'';
+  if(token.length<2){fb.className='feedback';fb.textContent='Escribe al menos 2 letras para buscar una firma.';grid.replaceChildren();return;}
+  fb.className='feedback';fb.textContent='Buscando…';
+  try{
+    const r=await api(`signatures?select=id,name&name=ilike.${encodeURIComponent('*'+token+'*')}&order=name.asc&limit=60`);
+    if(!r.ok)throw new Error();
+    const words=q.toLocaleUpperCase('es-ES').split(/\s+/).filter(Boolean);
+    const rows=(await r.json()).filter(x=>words.every(w=>String(x.name).toLocaleUpperCase('es-ES').includes(w)));
+    grid.replaceChildren();
+    if(!rows.length){fb.textContent='No hay firmas con ese nombre.';return;}
+    fb.textContent=rows.length===60?'Hay muchas coincidencias; añade otro apellido.':`${rows.length} firma${rows.length===1?'':'s'} encontrada${rows.length===1?'':'s'}. Pulsa una para verla.`;
+    const ids=rows.map(x=>x.id).filter(id=>!sigCache.has(id));
+    for(let i=0;i<ids.length;i+=20){
+      const rr=await api(`signatures?select=id,name,image_url&id=in.(${ids.slice(i,i+20).map(encodeURIComponent).join(',')})`);
+      if(rr.ok)(await rr.json()).forEach(x=>sigCache.set(x.id,x));
+    }
+    for(const row of rows){
+      const sig=sigCache.get(row.id)||row;
+      const b=el('button','sig');b.type='button';
+      if(/^data:image\/|^https:\/\//.test(sig.image_url||'')){const img=new Image();img.alt='';img.src=sig.image_url;img.loading='lazy';b.append(img);}
+      b.append(el('span',null,sig.name));b.onclick=()=>showSignature(sig);grid.append(b);
+    }
+  }catch{fb.className='feedback err';fb.textContent='No se pudo consultar la base de firmas. Comprueba la conexión.';}
+}
+function signatureFileName(sig){return 'firma-'+String(sig.name||'firma').trim().replace(/\s+/g,'-')+'.png';}
+async function signatureBlob(sig){return (await fetch(sig.image_url)).blob();}
+function showSignature(sig){
+  const v=$('sigView');v.replaceChildren();$('sigResults').hidden=true;v.hidden=false;
+  $('sigFeedback').textContent=sig.name;
+  const img=new Image();img.alt='Firma de '+sig.name;img.src=sig.image_url;
+  const share=el('button','btn','Compartir');const dl=el('button','btn btn-ghost','Descargar');const back=el('button','btn btn-ghost','‹ Volver a los resultados');
+  share.onclick=async()=>{
+    try{const file=new File([await signatureBlob(sig)],signatureFileName(sig),{type:'image/png'});
+      if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],title:'Firma · '+sig.name});else{toast('Este móvil no permite compartir; usa Descargar');}}
+    catch(e){if(e?.name!=='AbortError')toast('No se pudo compartir');}
+  };
+  dl.onclick=async()=>{const url=URL.createObjectURL(await signatureBlob(sig));const a=Object.assign(document.createElement('a'),{href:url,download:signatureFileName(sig)});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Firma descargada');};
+  back.onclick=()=>{v.hidden=true;$('sigResults').hidden=false;$('sigFeedback').textContent='Pulsa una firma para verla.';};
+  const row=el('div','row');row.append(share,dl);share.style.flex=dl.style.flex='1';
+  v.append(img,row,back);
+}
+
 /* ---------- navegación ---------- */
+const TABS=['editor','firmas','notas'];
 function setTab(name){
+  if(!TABS.includes(name))name='editor';
   tab=name;
   document.querySelectorAll('nav [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));
-  $('tab-agenda').hidden=name!=='agenda';$('tab-notas').hidden=name!=='notas';$('fab').hidden=name!=='agenda';
-  name==='agenda'?loadAgenda():loadNotes();
+  TABS.forEach(t=>$('tab-'+t).hidden=t!==name);
+  if(name==='notas')loadNotes(); else if(name==='editor')window.MobileEditor?.show();
+  window.scrollTo(0,0);
 }
 function showLogin(){$('app').hidden=true;$('login').hidden=false;}
 function showApp(){
   $('login').hidden=true;$('app').hidden=false;
   $('avatar').textContent=(user.name||'?').charAt(0).toUpperCase();
-  setTab(location.hash==='#notas'?'notas':'agenda');loadNotes();
+  setTab(location.hash.slice(1)||'editor');loadNotes();
 }
 
 /* ---------- instalar como app ---------- */
@@ -325,12 +355,11 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 /* ---------- arranque ---------- */
 $('loginForm').onsubmit=login;
 $('avatar').onclick=logout;
-$('refreshBtn').onclick=()=>{setTab(tab);loadNotes();toast('Actualizado');};
+$('refreshBtn').onclick=()=>{loadNotes();if(tab==='notas')toast('Actualizado');};
 document.querySelectorAll('nav [data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
-$('fab').onclick=openSheet;$('evCancel').onclick=()=>$('sheet').hidden=true;
-$('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').hidden=true;};
-$('eventForm').onsubmit=saveEvent;$('noteForm').onsubmit=addNote;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session){setTab(tab);loadNotes();}});
+$('noteForm').onsubmit=addNote;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session)loadNotes();});
+$('sigForm').onsubmit=searchSignatures;
 const saved=store();
 if(saved?.session?.refresh_token&&saved.user?.id){session=saved.session;user=saved.user;showApp();}else showLogin();
 </script>
