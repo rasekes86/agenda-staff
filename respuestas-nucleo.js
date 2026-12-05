@@ -12,11 +12,11 @@
   const limpio = s => String(s ?? '').replace(/‎|‏/g, '').replace(/[ \t]+\n/g, '\n').trim();
   // Nombre de pila. Muchos contactos se guardan como «APELLIDOS, NOMBRE»: entonces va lo de después de la coma.
   // Si está todo en mayúsculas, se escribe normal («ALBA» → «Alba»).
-  // Con trabajadores se guarda primero el apellido también sin coma («FERNANDEZ AMATOS ALBA»): entonces va la última palabra.
+  // Con trabajadores guardados en MAYÚSCULAS y sin coma («FERNANDEZ AMATOS ALBA») el apellido va primero: entonces va la última palabra.
   const primero = (n, apellidoPrimero = false) => {
     let s = String(n || '').trim();
     if (/^[^,]+,\s*\S/.test(s)) s = s.split(',').slice(1).join(' ').trim();
-    else if (apellidoPrimero && /\s/.test(s) && !/^[+\d(]/.test(s)) s = s.split(/\s+/).pop();
+    else if (apellidoPrimero && /\s/.test(s) && s === s.toUpperCase() && /\p{Lu}/u.test(s)) s = s.split(/\s+/).pop(); // solo si está en MAYÚSCULAS, como lo guardáis
     const p = s.split(/\s+/)[0] || '';
     if (/^[+\d(]/.test(p)) return '';
     return p.length > 1 && p === p.toUpperCase() ? p[0] + p.slice(1).toLowerCase() : p;
