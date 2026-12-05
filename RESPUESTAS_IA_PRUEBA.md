@@ -33,6 +33,23 @@ En Gmail, si alguien escribe para ofrecerse (manda su CV, «me gustaría trabaja
 - En «Frases del equipo» se pueden pegar las respuestas habituales del equipo: una por bloque, separadas por una línea en blanco. Un título como «Baja:» o «Documentos:» indica para qué son.
 - Si el ordenador tiene la IA de Chrome, recibe esas frases como ejemplo del tono.
 
+## Carpetas de respuestas
+
+- En «Carpetas de respuestas» cada persona crea las carpetas que quiera (por ejemplo «Nóminas», «Bienvenida», «Eventos Madrid») y guarda dentro todas sus respuestas base, sin límite.
+- Cada respuesta lleva un título, el texto (con `{nombre}` donde va el nombre) y para quién es: todos, compañeros, trabajadores o candidatos.
+- «Pegar varias» mete de golpe muchas respuestas, por ejemplo las del documento del equipo (títulos en MAYÚSCULAS o terminados en «:»).
+- Cualquier propuesta se puede guardar con «A carpeta».
+- Las respuestas de las carpetas salen en las propuestas cuando tienen que ver con lo que ha escrito la otra persona y van dirigidas a ese tipo de persona, en WhatsApp, Gmail y Chatwoot. También hay un buscador.
+- **Compartir**: se escribe el correo de los compañeros o se marca «todo el equipo». Ellos la ven y la usan; cambiarla solo puede quien la creó.
+- Para compartir hace falta crear una vez la tabla del archivo `supabase/respuestas_carpetas.sql` en el Supabase de Agenda Staff. Hasta entonces las carpetas funcionan, pero solo en el navegador de cada persona.
+- El documento de Google de Chatwoot ya no se usa: su contenido se puede pegar en una carpeta.
+
+## Aprende cómo respondes a cada uno
+
+- De los mensajes que escribes tú en WhatsApp y Gmail, la extensión aprende cómo hablas a compañeros, trabajadores y candidatos (largo de los mensajes, emojis y algunos ejemplos sin datos personales).
+- Lo que envías queda marcado según a quién se lo enviaste: lo que dices a compañeros no se propone a candidatos, ni al revés, y lo tuyo sale antes.
+- Se ve en Ajustes › Cómo hablo.
+
 ## «Cómo hablo» (estilo de cada persona)
 
 Cada persona configura su estilo en su Chrome, dentro del panel:

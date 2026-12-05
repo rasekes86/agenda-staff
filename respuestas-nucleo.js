@@ -195,7 +195,7 @@
     const ya = lista.find(f => normal(f.t) === k);
     const q = String(meta.q || '').slice(0, 300);
     if (ya) { ya.n += peso; ya.f = Date.now(); if (q && !(ya.q || '').includes(q)) ya.q = (q + ' | ' + (ya.q || '')).slice(0, 600); return false; }
-    lista.push({ t: texto, n: peso, f: Date.now(), o: meta.o || 'leida', c: meta.c || '', ...(q ? { q } : {}), ...(meta.titulo ? { titulo: meta.titulo } : {}) });
+    lista.push({ t: texto, n: peso, f: Date.now(), o: meta.o || 'leida', c: meta.c || '', ...(q ? { q } : {}), ...(meta.titulo ? { titulo: meta.titulo } : {}), ...(meta.r ? { r: meta.r } : {}) });
     lista.sort((x, y) => y.n - x.n || y.f - x.f);
     frases[tipo] = lista.slice(0, MAX_FRASES);
     return true;
@@ -245,10 +245,7 @@
     }
     return n;
   }
-  // Documento de respuestas del equipo (Google Docs), solo para Chatwoot. Se vuelve a leer al abrir el panel,
-  // así que lo que cambiéis en el documento llega solo. Lo lee el Chrome de cada persona con su sesión de Google.
-  const K_DOC = 'respuestasIA.docChatwoot';
-  const idDoc = url => (String(url || '').match(/docs\.google\.com\/document\/d\/([\w-]{20,})/) || [])[1] || '';
+  // Texto pegado de un documento (por ejemplo, el de respuestas del equipo) para meterlo en una carpeta.
   // El documento se lee por secciones: un título (línea corta en MAYÚSCULAS o terminada en «:»)
   // y su texto hasta el siguiente título. Las barras «/////» separan formas distintas de empezar:
   // cada una da una respuesta completa. Se descartan trozos sin frases (listas de números, rayas…).
@@ -280,15 +277,39 @@
     }
     return out;
   }
-  function cargarDocEnFrases(texto, frases) {
-    for (const k of Object.keys(frases)) frases[k] = (frases[k] || []).filter(f => f.o !== 'doc');
-    frases._doc = [];
-    for (const { titulo, t } of seccionesDoc(texto)) {
-      const f = prepararFrase(t, '', true);
-      if (f && !frases._doc.some(x => x.t === f)) frases._doc.push({ t: f, titulo, o: 'doc', c: 'chatwoot', n: 2, f: Date.now(), tipo: clasificarRespuesta((titulo + ' ' + f).toLowerCase()) });
+  // Carpetas de respuestas (propias o compartidas): se convierten en frases para proponerlas por relevancia.
+  function carpetasEnFrases(carpetas = []) {
+    const lista = [];
+    for (const c of carpetas) for (const r of c.respuestas || []) {
+      if (!r?.texto) continue;
+      lista.push({ t: String(r.texto).slice(0, 2000), titulo: r.titulo || '', carpeta: c.nombre || '', para: r.para || 'todos', o: 'carpeta', n: 3, f: 0, tipo: clasificarRespuesta(((r.titulo || '') + ' ' + r.texto).toLowerCase()) });
     }
-    return frases._doc.length;
+    return lista;
   }
+
+  // ---------- cómo responde cada persona a compañeros, trabajadores y candidatos ----------
+  // Se aprende de los mensajes que ella misma escribe en cada conversación (sin datos personales).
+  const K_PERFIL = 'respuestasIA.perfil';
+  const NOMBRES_REL = { companero: 'Compañero', trabajador: 'Trabajador', candidato: 'Candidato' };
+  function aprenderPerfil(perfil, relacion, textos, nombreCompleto = '') {
+    if (!NOMBRES_REL[relacion]) return 0;
+    const p = perfil[relacion] || (perfil[relacion] = { n: 0, largo: 0, emojis: 0, ejemplos: [], vistos: [] });
+    let nuevos = 0;
+    for (const texto of textos) {
+      const k = normal(String(texto || '')).slice(0, 120);
+      if (!k || p.vistos.includes(k)) continue;
+      p.vistos = [...p.vistos, k].slice(-400);
+      p.n++; p.largo += String(texto).length; if (emojiRe.test(texto)) p.emojis++;
+      const e = prepararFrase(texto, nombreCompleto, true);
+      if (e && e.length <= 300) p.ejemplos = [...p.ejemplos.filter(x => x !== e), e].slice(-8);
+      nuevos++;
+    }
+    return nuevos;
+  }
+  const rasgosPerfil = p => !p?.n ? [] : [
+    p.largo / p.n < 60 ? 'mensajes cortos' : p.largo / p.n > 200 ? 'mensajes largos y detallados' : 'mensajes de longitud media',
+    p.emojis / p.n >= 0.4 ? 'con emojis' : p.emojis / p.n < 0.1 ? 'casi sin emojis' : 'algún emoji'
+  ];
 
   // ---------- relevancia: qué frases tienen que ver con lo que ha escrito la otra persona ----------
   const VACIAS = new Set('para pero como esta este estos estas esto todo toda todos todas sobre entre desde hasta donde cuando porque mucho muchas muchos tengo tiene tienes tener puedo puede puedes poder hola buenas buenos dias tardes noches gracias favor quiero quería quisiera saber vale bien solo también tambien ahora aquí aqui eres sois somos hemos habéis estoy estás están estamos mismo misma otra otro nada algo alguna alguno ese esa eso usted ustedes vosotros nosotros nuestra nuestro vuestra vuestro mensaje'.split(' '));
@@ -309,11 +330,11 @@
     for (const [tema, re] of Object.entries(TEMAS)) if (r.some(w => re.test(w))) r.push(tema);
     return r;
   };
-  function relevantes(consulta, frases, canal, dichos = [], n = 3) {
+  function relevantes(consulta, frases, canal, dichos = [], n = 3, relacion = '') {
     const q = raices(consulta);
     if (!q.length) return [];
     const tipoQ = clasificar(String(consulta).toLowerCase());
-    const todas = Object.entries(frases || {}).flatMap(([k, l]) => (l || []).map(f => ({ ...f, tipo: f.tipo || k }))).filter(f => f && f.t && fraseUtil(f, canal));
+    const todas = Object.entries(frases || {}).flatMap(([k, l]) => (l || []).map(f => ({ ...f, tipo: f.tipo || k }))).filter(f => f && f.t && fraseUtil(f, canal, relacion));
     const dichosN = dichos.map(normal).filter(Boolean);
     const repetida = t => { const k = normal(t); return dichosN.some(d => d === k || (d.length > 15 && k.length > 15 && (d.includes(k) || k.includes(d)))); };
     const docs = todas.map(f => ({ f, r: raices(f.t), rt: raices(f.titulo), rq: raices(f.q) }));
@@ -323,7 +344,8 @@
     return docs.map(d => ({ f: d.f, p: q.reduce((s, w) => s + (d.rt.includes(w) ? 2 * idf[w] : 0) + (d.rq.includes(w) ? 1.5 * idf[w] : 0) + (d.r.includes(w) ? idf[w] : 0), 0) }))
       .map(x => ({ ...x, b: tipoQ !== 'general' && x.f.tipo === tipoQ ? 4 : 0 }))
       .filter(x => x.p > 0 && (x.p >= 1.2 || x.b) && !repetida(x.f.t))
-      .map(x => ({ ...x, p: Math.min(x.p, 4) + x.b }))
+      // Lo de vuestras carpetas y lo que tú sueles contestar a este tipo de persona, un poco por delante.
+      .map(x => ({ ...x, p: Math.min(x.p, 4) + x.b + (x.f.o === 'carpeta' ? 1 : 0) + (relacion && x.f.r === relacion ? 1.5 : 0) }))
       .sort((a, b) => b.p - a.p)
       .filter(x => { const k = x.f.titulo || x.f.t; if (vistos.has(k)) return false; vistos.add(k); return true; }) // una variante por sección
       .slice(0, n).map(x => x.f);
@@ -368,11 +390,21 @@
     const elegidas = barajar(op, semilla).concat(generales).filter(([, x]) => !vistas.has(x) && vistas.add(x)).slice(0, 3);
     return { tipo: 'Compañero', clave: 'companero', resumen: '', datos: [], respuestas: elegidas.map(([etiqueta, texto]) => ({ etiqueta, texto })) };
   }
-  // Qué frases guardadas se proponen: las pegadas siempre; las enviadas o leídas, solo en la misma web,
-  // y las leídas cuando se repiten o son una respuesta completa.
-  const fraseUtil = (f, canal) => f.o === 'importada' || (f.o === 'doc' && canal === 'chatwoot') || (f.c === canal && (f.o === 'enviada' || f.n >= 2 || f.t.length >= 40));
+  // Qué frases guardadas se proponen: las de las carpetas según para quién son; las pegadas siempre;
+  // las enviadas o leídas, solo en la misma web, y las leídas cuando se repiten o son una respuesta completa.
+  // Lo que se escribió a un compañero no se propone a un candidato, ni al revés.
+  const mismoLado = (a, b) => !a || !b || (a === 'companero') === (b === 'companero');
+  const fraseUtil = (f, canal, relacion) => f.o === 'carpeta' ? (!relacion || !f.para || f.para === 'todos' || f.para === relacion)
+    : (f.o === 'importada' || (f.c === canal && (f.o === 'enviada' || f.n >= 2 || f.t.length >= 40))) && mismoLado(f.r, relacion);
   function plantillas(texto, nombre, estilo, ficha = {}, frases = {}, yaDicho = '', CANAL = 'whatsapp', semilla = '', enCurso = false, relacion = 'candidato') {
-    if (relacion === 'companero') return respuestasCompanero(texto, semilla);
+    const dichos = (Array.isArray(yaDicho) ? yaDicho : [yaDicho]).map(normal).filter(Boolean);
+    const repetida = t => { const k = normal(t); return dichos.some(d => d === k || (d.length > 15 && k.length > 15 && (d.includes(k) || k.includes(d)))); };
+    const etiquetaDe = f => f.o === 'carpeta' ? `Carpeta «${f.carpeta}»${f.titulo ? ' · ' + f.titulo : ''}` : f.r ? 'Como sueles responder' : 'Como soléis responder';
+    if (relacion === 'companero') {
+      const c = respuestasCompanero(texto, semilla);
+      const suyas = relevantes(texto, frases, CANAL, dichos, 2, relacion).map(f => ({ etiqueta: etiquetaDe(f), propia: true, texto: rellenarNombre(f.t, nombre || '') }));
+      return { ...c, respuestas: [...suyas, ...c.respuestas].slice(0, 3), propias: suyas.length };
+    }
     const tipo = clasificar(texto.toLowerCase());
     if (CANAL === 'gmail' && tipo === 'autocandidatura') return { tipo: 'Autocandidatura', clave: tipo, resumen: '', datos: detectarDatos(texto), respuestas: correoAutocandidatura(nombre || ''), fija: true };
     const [etiquetaTipo, base] = CUERPOS[tipo];
@@ -384,22 +416,24 @@
     // Un toque personal con lo que ya sabéis: si ha trabajado antes con vosotros, se nota.
     const conocido = (ficha.notas || []).length || Object.keys(ficha.datos || {}).length;
     const toque = conocido && tipo === 'interesado' ? '¡Qué bien volver a leerte! ' : '';
+    // Si no lo ha dicho en «Cómo hablo», se usa lo aprendido de cómo escribe a este tipo de persona.
+    const pf = estilo.perfil?.n >= 5 ? estilo.perfil : null;
+    const breve = estilo.breve || (pf && pf.largo / pf.n < 60);
+    const emojis = estilo.emojis ?? (pf ? pf.emojis / pf.n >= 0.4 : null);
     const respuestas = barajar([...base, ...(EXTRA[tipo] || [])], semilla + '|tipo').slice(0, 3).map(([etiqueta, cuerpo], i) => {
       let c = (i === 0 ? toque : '') + cuerpo;
-      if (estilo.breve) c = c.split(/(?<=[.!?])\s/)[0];
-      if (estilo.emojis) c += EMOJI[tipo];
+      if (breve) c = c.split(/(?<=[.!?])\s/)[0];
+      if (emojis) c += EMOJI[tipo];
       return { etiqueta, texto: saludo + c + (despedida ? '\n\n' + despedida : '') };
     });
     // Primero, como lo soléis decir vosotros; las respuestas tipo solo rellenan huecos.
     // Nada que ya se haya escrito en esta conversación; y entre las frases válidas, variedad.
-    const dichos = (Array.isArray(yaDicho) ? yaDicho : [yaDicho]).map(normal).filter(Boolean);
-    const repetida = t => { const k = normal(t); return dichos.some(d => d === k || (d.length > 15 && k.length > 15 && (d.includes(k) || k.includes(d)))); };
     // Primero las frases que tienen que ver con lo que ha escrito; si no hay, las de su mismo tipo.
-    let elegidas = relevantes(texto, frases, CANAL, dichos, 3);
-    if (!elegidas.length && tipo !== 'general') elegidas = barajar((frases[tipo] || []).filter(f => !repetida(f.t) && fraseUtil(f, CANAL)), semilla).slice(0, 3);
+    let elegidas = relevantes(texto, frases, CANAL, dichos, 3, relacion);
+    if (!elegidas.length && tipo !== 'general') elegidas = barajar((frases[tipo] || []).filter(f => !repetida(f.t) && fraseUtil(f, CANAL, relacion)), semilla).slice(0, 3);
     const reales = elegidas.map(f => {
       const t = rellenarNombre(f.t, n);
-      return { etiqueta: f.titulo ? 'Del documento · ' + f.titulo.toLowerCase().replace(/^./, c => c.toUpperCase()) : 'Como soléis responder', propia: true, texto: EMPIEZA_SALUDO.test(t) || f.t.includes('{nombre}') ? t : saludo + t };
+      return { etiqueta: etiquetaDe(f), propia: true, texto: EMPIEZA_SALUDO.test(t) || f.t.includes('{nombre}') ? t : saludo + t };
     });
     const todas = [...reales, ...respuestas.filter(r => !repetida(r.texto))].slice(0, 3);
     return { tipo: etiquetaTipo, clave: tipo, resumen: '', datos: detectarDatos(texto), respuestas: todas, propias: reales.length };
@@ -465,7 +499,8 @@ Reglas:
       `Medio: ${MEDIO[canal] || canal}`,
       `Responde ${yo} a ${contacto.nombre || otro}${contacto.grupo ? ` en el grupo «${contacto.grupo}» (en un grupo hablan varias personas: fíjate en quién dice qué)` : ''}. ${RELACION[relacion] || ''}`,
       `Estilo de ${yo}: ${[...estilo.aprendido, estilo.saludo && `saluda con «${estilo.saludo.replace('{nombre}', otro)}»`, estilo.despedida && `se despide con «${estilo.despedida}»`, estilo.emojis === false && 'sin emojis', estilo.emojis === true && 'con algún emoji', estilo.breve && 'muy breve', estilo.notas && `instrucciones: ${estilo.notas}`].filter(Boolean).join('; ') || 'cercano y profesional'}.`,
-      frasesTipo.length ? `Respuestas del equipo que pueden servir para esto (úsalas si encajan con lo que pregunta, adaptándolas; si no encajan, ignóralas):\n${frasesTipo.slice(0, 5).map(f => '- ' + f.t.slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
+      estilo.perfil?.ejemplos?.length ? `Así escribe ${yo} cuando habla con un ${(NOMBRES_REL[relacion] || 'contacto').toLowerCase()} (${rasgosPerfil(estilo.perfil).join(', ')}). Mensajes suyos reales, imita su tono y su longitud, no los copies:\n${estilo.perfil.ejemplos.slice(-5).map(e => '- ' + e.replace(/\{nombre\}/g, otro).slice(0, 200).replace(/\n+/g, ' / ')).join('\n')}` : '',
+      frasesTipo.length ? `Respuestas del equipo que pueden servir para esto (úsalas si encajan con lo que pregunta, adaptándolas; si no encajan, ignóralas):\n${frasesTipo.slice(0, 5).map(f => '- ' + (f.o === 'carpeta' ? `(carpeta «${f.carpeta}») ` : '') + f.t.replace(/\{nombre\}/g, otro).slice(0, 300).replace(/\n+/g, ' / ')).join('\n')}` : '',
       `Lo que sabe el equipo de ${otro}: ${[...(ficha.notas || []).map(x => x.t), ...Object.entries(ficha.datos || {}).map(([k, v]) => `${k}: ${v}`)].join('; ') || 'nada todavía'}.`,
       `Conversación (de la más antigua a la más reciente), solo como contexto:\n${lineas.join('\n')}`,
       `LO QUE HAY QUE CONTESTAR. Lo último que ha escrito ${otro}:\n${bloqueOtro(mensajes).map(m => '«' + tapar(m.texto).slice(0, 500).replace(/\n+/g, ' / ') + '»').join('\n')}`,
@@ -476,6 +511,6 @@ Reglas:
     NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES,
     esc, limpio, primero, tapar, telefono, visible, leer, guardar, claveFicha,
     estiloVacio, aprender, detectarDatos, clasificar, CUERPOS, plantillas, correoAutocandidatura, aHTML, sinMarcas,
-    quienEs, bloqueOtro, prepararFrase, sumarFrase, cosechar, importarTexto, K_DOC, idDoc, cargarDocEnFrases, seccionesDoc, relevantes, barajar, ESQUEMA, SISTEMA, peticionIA
+    quienEs, bloqueOtro, prepararFrase, sumarFrase, cosechar, importarTexto, seccionesDoc, carpetasEnFrases, K_PERFIL, NOMBRES_REL, aprenderPerfil, rasgosPerfil, relevantes, barajar, ESQUEMA, SISTEMA, peticionIA
   });
 })();

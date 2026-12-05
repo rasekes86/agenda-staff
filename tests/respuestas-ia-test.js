@@ -13,8 +13,11 @@ const cs = manifest.content_scripts.find(c => c.js.includes('respuestas-ia.js'))
 assert.ok(cs, 'respuestas-ia.js está en content_scripts');
 for (const m of ['https://web.whatsapp.com/*', 'https://mail.google.com/*', 'https://chatwoot.workout-events.net/*']) assert.ok(cs.matches.includes(m), m);
 assert.deepEqual(cs.js, ['respuestas-nucleo.js', 'respuestas-ia.js'], 'el lector carga primero la lógica compartida');
-const content = read('respuestas-ia.js'), nucleo = read('respuestas-nucleo.js'), panelJs = read('respuestas-panel.js'), sidepanel = read('sidepanel.html');
-assert.ok(!/fetch\(|XMLHttpRequest/.test(content + nucleo + panelJs.replace(/fetch\(`https:\/\/docs\.google\.com\/document\/d\/\$\{id\}\/export\?format=txt`/, '')), 'gratis: solo lee el Google Doc del equipo, ningún otro servidor');
+const content = read('respuestas-ia.js'), nucleo = read('respuestas-nucleo.js'), panelJs = read('respuestas-panel.js'), carpetasJs = read('respuestas-carpetas.js'), sidepanel = read('sidepanel.html');
+assert.ok(!/fetch\(|XMLHttpRequest/.test(content + nucleo + panelJs), 'gratis: el lector y las propuestas no llaman a ningún servidor');
+assert.ok(!/XMLHttpRequest/.test(carpetasJs) && (carpetasJs.match(/fetch\(/g) || []).length === 1 && carpetasJs.includes("fetch(SUPABASE_URL + '/rest/v1/'"), 'las carpetas solo hablan con el Supabase de Agenda Staff');
+assert.ok(!/docs\.google\.com/.test(panelJs + nucleo), 'sin documento de Chatwoot');
+assert.ok(/respuestas-carpetas\.js[\s\S]*respuestas-panel\.js/.test(sidepanel), 'carpetas cargadas en el panel');
 assert.ok(panelJs.includes('LanguageModel'), 'usa la IA integrada de Chrome');
 assert.ok(/id="respuestasIA"[\s\S]*<details>/.test(sidepanel) && sidepanel.includes('respuestas-panel.js'), 'desplegable en el panel lateral');
 assert.ok(!/\.click\(\)[^;]*send|Enter.*dispatch/i.test(content), 'el lector no envía mensajes');
@@ -27,10 +30,24 @@ assert.equal(N.clasificar('lo siento, no voy a poder ir el domingo, estoy con fi
 const auto = N.plantillas('Os adjunto mi CV', 'Iker', N.estiloVacio(), {}, {}, '', 'gmail');
 assert.ok(auto.fija && /, Iker\.\n\nMuchas gracias por tu interés en formar parte de Workout Events/.test(auto.respuestas[0].texto) && /Un saludo y gracias,$/.test(auto.respuestas[0].texto));
 assert.ok(/<b>Consulta nuestro Portal de Empleo:<\/b>/.test(N.aHTML(auto.respuestas[0].texto)) && /<a href="https:\/\/empleo\.workout-group\.com">/.test(N.aHTML(auto.respuestas[0].texto)));
-const frDoc = {}; N.cargarDocEnFrases('Baja:\n\nNo pasa nada, {nombre}. Cuídate mucho y me dices para el próximo', frDoc);
-assert.ok(N.plantillas('no puedo ir, estoy malo', 'Ana', N.estiloVacio(), {}, frDoc, [], 'chatwoot').respuestas.some(r => /No pasa nada, Ana/.test(r.texto)), 'el documento se usa en Chatwoot');
-assert.ok(!N.plantillas('no puedo ir, estoy malo', 'Ana', N.estiloVacio(), {}, frDoc, [], 'whatsapp').respuestas.some(r => /No pasa nada/.test(r.texto)), 'el documento no se usa en WhatsApp');
-assert.ok(!N.plantillas('no puedo ir, estoy malo', 'Ana', N.estiloVacio(), {}, frDoc, ['No pasa nada, {nombre}. Cuídate mucho y me dices para el próximo'], 'chatwoot').respuestas.some(r => /No pasa nada/.test(r.texto)), 'no repite lo ya escrito');
+// Carpetas: se proponen según para quién es cada respuesta, en cualquier web.
+const carp = [{ nombre: 'Bajas', respuestas: [{ titulo: 'Baja', texto: 'No pasa nada, {nombre}. Cuídate mucho y me dices para el próximo', para: 'trabajador' }, { titulo: 'Turnos', texto: 'Vale, te quito el turno del sábado y aviso al coordinador', para: 'companero' }] }];
+const frC = { _carpetas: N.carpetasEnFrases(carp) };
+const pt = (txt, canal, rel, dichos = []) => N.plantillas(txt, 'Ana', N.estiloVacio(), {}, frC, dichos, canal, '', false, rel).respuestas;
+assert.ok(pt('no puedo ir, estoy malo', 'chatwoot', 'trabajador').some(r => /No pasa nada, Ana/.test(r.texto) && /Carpeta «Bajas»/.test(r.etiqueta)), 'la carpeta se usa con trabajadores');
+assert.ok(pt('no puedo ir el sábado, estoy malo', 'whatsapp', 'trabajador').some(r => /No pasa nada/.test(r.texto)), 'también en WhatsApp');
+assert.ok(!pt('no puedo ir, estoy malo', 'chatwoot', 'candidato').some(r => /No pasa nada/.test(r.texto)), 'no a quien no va dirigida');
+assert.ok(pt('oye, quítale el turno del sábado a Luis', 'whatsapp', 'companero').some(r => /aviso al coordinador/.test(r.texto)), 'compañeros: sus respuestas de carpeta');
+assert.ok(!pt('no puedo ir, estoy malo', 'chatwoot', 'trabajador', ['No pasa nada, {nombre}. Cuídate mucho y me dices para el próximo']).some(r => /No pasa nada/.test(r.texto)), 'no repite lo ya escrito');
+// Aprende cómo escribe a cada tipo de persona.
+const perfil = {};
+assert.equal(N.aprenderPerfil(perfil, 'companero', ['jajaja vale 😂', 'ok guapa 😘', 'listo 👍', 'dale 🙌', 'sí sí 😊', 'jajaja vale 😂']), 5, 'no cuenta dos veces el mismo mensaje');
+assert.deepEqual(N.rasgosPerfil(perfil.companero), ['mensajes cortos', 'con emojis']);
+const conPerfil = N.plantillas('¿Qué documentos necesitáis para el alta?', 'Ana', { ...N.estiloVacio(), perfil: perfil.companero }, {}, {}, [], 'whatsapp', '', false, 'candidato').respuestas;
+assert.ok(conPerfil.some(r => /\p{Extended_Pictographic}/u.test(r.texto)), 'usa lo aprendido (emojis) si no se ha dicho otra cosa');
+assert.ok(/imita su tono/.test(N.peticionIA({ nombre: 'Ana' }, [{ rol: 'candidato', texto: 'hola' }], { ...N.estiloVacio(), perfil: perfil.companero }, {}, 'Évora', [], 'whatsapp', 'companero')), 'la IA recibe cómo escribe a compañeros');
+const frR = {}; N.sumarFrase(frR, 'general', 'Ya te he cambiado el turno, todo listo', 2, { o: 'enviada', c: 'whatsapp', r: 'companero' });
+assert.ok(!N.relevantes('me cambias el turno?', frR, 'whatsapp', [], 3, 'candidato').length && N.relevantes('me cambias el turno?', frR, 'whatsapp', [], 3, 'companero').length, 'lo dicho a compañeros no se propone a candidatos');
 delete globalThis.chrome;
 console.log('Respuestas IA: comprobaciones de código OK');
 
@@ -100,7 +117,6 @@ async function probar(conIA) {
     args: [`--disable-extensions-except=${ROOT}`, `--load-extension=${ROOT}`]
   });
   if (conIA) await ctx.addInitScript(`(${STUB})()`);
-  await ctx.route('https://docs.google.com/document/d/*/export*', r => r.fulfill({ contentType: 'text/plain; charset=utf-8', body: '\uFEFFBAJA\nNo pasa nada, {nombre}. Cuídate mucho y cuando estés mejor me dices para el próximo 💪\n\n1 A / 2 A / 3 B / 4 A\n------------------\n\nEVENTO PASADO\nEl evento ya pasó./////////// El equipo para este evento ya está completado ///////////// Si estás interesado en este tipo de eventos, bájate la APP de Workout y regístrate.\n\nNÓMINAS\nHola {nombre}! Las nóminas las descargas desde la app, en Mis nóminas.' }));
   for (const host of new Set(Object.keys(PAGES).map(u => new URL(u).origin))) await ctx.route(host + '/**', r => r.fulfill({ contentType: 'text/html', body: PAGES[r.request().url()] || PAGES[Object.keys(PAGES).find(u => u.startsWith(host))] }));
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
   const id = new URL(sw.url()).host;
@@ -148,18 +164,35 @@ async function probar(conIA) {
     if (!conIA && url.endsWith('/v2')) assert.ok(/Ciudad\s+Alcalá/.test(res) && /Vehículo/.test(res), 'lee WhatsApp por data-id: ' + res);
     if (propias) {
       assert.ok(/Tranquila Andrés, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo de otro chat: ' + res);
-      assert.ok(/No pasa nada, Andrés/.test(res) && !/\/\/\/|1 A \//.test(res), 'usa el documento de Chatwoot (sin barras ni trozos sueltos): ' + res);
-      await panel.click('#docBuscar summary');
-      await panel.fill('#docQ', 'nómina');
-      assert.ok(/Mis nóminas/.test(await panel.locator('#docLista').innerText()), 'buscador del documento');
+      assert.ok(/No pasa nada, Andrés/.test(res) && /Carpeta «Bajas»/.test(res) && !/\/\/\/|1 A \//.test(res), 'usa la carpeta (sin barras ni trozos sueltos): ' + res);
+      await panel.fill('#cQ', 'nómina');
+      await panel.waitForFunction(() => /Mis nóminas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 });
+      await panel.fill('#cQ', '');
+      // Guardar una propuesta en una carpeta.
+      await panel.click('[data-guardar="1"]');
+      await panel.click('[data-guardar-ok="1"]');
+      await panel.waitForFunction(() => /Bajas<\/b> · 3 respuestas|Bajas · 3 respuestas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 }).catch(() => {});
     }
     if (!conIA && url.endsWith('/conversations/2')) {
       assert.ok(!/Tranquila Marta|A ti guapa/.test(res), 'no propone lo que ya está escrito en el chat: ' + res);
+      assert.ok(!(await panel.locator('#respuestasIA').innerText()).includes('Documento de respuestas'), 'sin apartado del documento');
+      // Carpeta nueva con una respuesta escrita a mano y varias pegadas del documento del equipo.
+      await panel.click('#carpDet summary');
+      await panel.fill('#cNueva', 'Bajas');
+      await panel.click('#cCrear');
+      await panel.fill('#crTitulo', 'Baja');
+      await panel.fill('#crTexto', 'No pasa nada, {nombre}. Cuídate mucho y cuando estés mejor me dices para el próximo 💪');
+      await panel.selectOption('#crPara', 'trabajador');
+      await panel.click('[data-c-guardar-r]');
+      await panel.click('[data-c-pegar]');
+      await panel.fill('#cPegarTxt', '1 A / 2 A / 3 B / 4 A\n------------------\n\nNÓMINAS\nHola {nombre}! Las nóminas las descargas desde la app, en Mis nóminas.');
+      await panel.click('[data-c-pegar-ok]');
+      await panel.waitForFunction(() => /Bajas · 2 respuestas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 });
+      await panel.click('[data-c-compartir]');
+      await panel.fill('#cCorreos', 'Lucia@Workout-Events.com, no-es-correo, pablo@workout-events.com');
+      await panel.click('[data-c-compartir-ok]');
+      await panel.waitForFunction(() => /Compartida con 2/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 });
       await panel.click('#ajustes summary');
-      await panel.click('#docDet summary');
-      await panel.fill('#docUrl', 'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit?tab=t.0');
-      await panel.click('#docVincular');
-      await panel.waitForFunction(() => /\d+ respuestas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('estilo').innerText), null, { timeout: 5000 });
       await panel.click('#frasesDet summary');
       await panel.fill('#fPegar', 'Documentos:\n\nHola {nombre}! Pásame foto del DNI por las dos caras cuando puedas porfa 🙏\n\n- Recibido!! Mil gracias, ya te tengo todo 😊');
       await panel.click('#fImportar');
@@ -196,6 +229,15 @@ async function probar(conIA) {
   await otra.goto('https://otra.example.org/');
   await panel.evaluate(async () => RespuestasPanel.fijarPestana((await chrome.tabs.query({})).find(t => t.url === 'https://otra.example.org/').id));
   assert.ok(/Abre WhatsApp, Gmail o Chatwoot/.test(await panel.locator('.ria-canal').innerText()) && !(await panel.isVisible('#dentro')), 'en otras webs solo indica dónde funciona');
+  if (!conIA) {
+    assert.ok(await panel.isVisible('#carpDet'), 'las carpetas se pueden consultar desde cualquier web');
+    const cs = (await sw.evaluate(() => chrome.storage.local.get('respuestasIA.carpetas')))['respuestasIA.carpetas'];
+    const bajas = cs.mias.find(c => c.nombre === 'Bajas');
+    assert.deepEqual(bajas.compartida_con, ['lucia@workout-events.com', 'pablo@workout-events.com'], 'comparte por correo (en minúsculas, sin basura)');
+    assert.ok(bajas.respuestas.length >= 3 && bajas.respuestas.some(r => /\{nombre\}/.test(r.texto) && r.para === 'trabajador' && !/Andrés/.test(r.texto) && r.texto !== bajas.respuestas[0].texto), 'guarda una propuesta en la carpeta con {nombre}: ' + JSON.stringify(bajas.respuestas));
+    assert.ok(!bajas.respuestas.some(r => /1 A \//.test(r.texto)), 'al pegar descarta trozos sin frases');
+    assert.equal(cs.estado, 'sin-sesion');
+  }
   const est = await sw.evaluate(() => chrome.storage.local.get(['respuestasIA.estilo', 'respuestasIA.fichas', 'respuestasIA.frases.v2']));
   const fr = est['respuestasIA.frases.v2'] || {};
   assert.ok((fr.baja || []).some(f => f.t.startsWith('Tranquila {nombre}, recupérate')), 'guarda la frase con {nombre}: ' + JSON.stringify(fr.baja));

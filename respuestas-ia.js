@@ -288,7 +288,7 @@
   }
 
   // ---------- aprender al enviar ----------
-  let nombreActual = '', tipoActual = '', nombreCompletoActual = '';
+  let nombreActual = '', tipoActual = '', nombreCompletoActual = '', relacionActual = '';
   let vigilancia = null;
   function vigilarEnvio(original) {
     vigilancia?.parar();
@@ -309,7 +309,7 @@
         const nuevos = ultimo.trim() !== original.trim() ? aprender(estilo, original, ultimo, nombreActual) : (estilo.ejemplos = [...estilo.ejemplos, ultimo].slice(-8), []);
         await guardar(K_ESTILO, estilo);
         // Lo que envías también queda como frase del equipo para este tipo de mensaje.
-        if (tipoActual) { const fr = await leer(K_FRASES, {}); if (sumarFrase(fr, tipoActual, prepararFrase(ultimo, nombreCompletoActual), 2, { o: 'enviada', c: CANAL })) await guardar(K_FRASES, fr); }
+        if (tipoActual) { const fr = await leer(K_FRASES, {}); if (sumarFrase(fr, tipoActual, prepararFrase(ultimo, nombreCompletoActual), 2, { o: 'enviada', c: CANAL, r: relacionActual })) await guardar(K_FRASES, fr); }
         chrome.runtime.sendMessage({ ria: 'aprendido', nuevos }).catch(() => {});
       }, 500)
     };
@@ -330,14 +330,14 @@
       responder({ canal: CANAL, contacto, mensajes, deSeleccion, hay: hayConversacion(), firma: firmaActual() });
     } else if (m.ria === 'escribir') {
       const texto = String(m.texto || '');
-      nombreActual = String(m.nombre || ''); nombreCompletoActual = String(m.nombreCompleto || ''); tipoActual = String(m.tipo || '');
+      nombreActual = String(m.nombre || ''); nombreCompletoActual = String(m.nombreCompleto || ''); tipoActual = String(m.tipo || ''); relacionActual = String(m.relacion || '');
       const el = web.cuadro();
       if (!el) return responder({ ok: false, motivo: 'sin-cuadro' });
       const ok = escribir(el, texto);
       if (ok) vigilarEnvio(sinMarcas(texto));
       responder({ ok, motivo: ok ? '' : 'no-escribe' });
     } else if (m.ria === 'vigilar') {
-      nombreActual = String(m.nombre || ''); nombreCompletoActual = String(m.nombreCompleto || ''); tipoActual = String(m.tipo || '');
+      nombreActual = String(m.nombre || ''); nombreCompletoActual = String(m.nombreCompleto || ''); tipoActual = String(m.tipo || ''); relacionActual = String(m.relacion || '');
       vigilarEnvio(sinMarcas(String(m.texto || '')));
       responder({ ok: true });
     } else if (m.ria === 'diagnostico') {

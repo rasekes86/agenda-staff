@@ -6,7 +6,8 @@
   const N = globalThis.RespuestasNucleo;
   const raiz = document.getElementById('respuestasIA');
   if (!N || !raiz || !globalThis.chrome?.tabs) return;
-  const { quienEs, bloqueOtro, relevantes, K_DOC, idDoc, cargarDocEnFrases, esc, limpio, primero, leer, guardar, claveFicha, estiloVacio, plantillas, prepararFrase, sumarFrase, cosechar, importarTexto, peticionIA, sinMarcas, CUERPOS, ESQUEMA, SISTEMA, NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES } = N;
+  const C = globalThis.RespuestasCarpetas;
+  const { quienEs, bloqueOtro, relevantes, seccionesDoc, carpetasEnFrases, K_PERFIL, NOMBRES_REL, aprenderPerfil, rasgosPerfil, esc, limpio, primero, leer, guardar, claveFicha, estiloVacio, plantillas, prepararFrase, sumarFrase, cosechar, importarTexto, peticionIA, sinMarcas, CUERPOS, ESQUEMA, SISTEMA, NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES } = N;
   const SITIOS = [['whatsapp', /^https:\/\/web\.whatsapp\.com\//], ['gmail', /^https:\/\/mail\.google\.com\//], ['chatwoot', /^https:\/\/chatwoot\.workout-events\.net\//]];
   const canalDe = url => (SITIOS.find(([, re]) => re.test(url || '')) || [])[0] || null;
 
@@ -37,6 +38,7 @@
   .t{position:sticky;bottom:6px;margin:0 10px 8px;background:#0f172a;color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
   button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #93c5fd;outline-offset:1px}
   @media(prefers-reduced-motion:reduce){.sk{animation:none}}
+  .cf{border:1px solid var(--bor,#e2e8f0);border-radius:8px;padding:6px 8px;margin-top:6px;background:var(--bg,#fff)}.cf>summary{font-size:13px;color:inherit}.cr{border-top:1px dashed var(--bor,#e2e8f0);padding:6px 0}.cr:first-child{border-top:0}.cr p{white-space:pre-wrap;word-break:break-word;margin:2px 0 6px}.mini{min-height:26px;padding:2px 8px;font-size:11px}
   </style>
   <div class="b" id="fuera" hidden><p class="n">Cuando tengas delante una conversación de WhatsApp Web, un correo de Gmail o una conversación de Chatwoot, aquí salen las respuestas propuestas.</p><p class="n" id="version"></p></div>
   <div class="b" id="dentro" hidden>
@@ -44,13 +46,13 @@
    <div id="ficha"></div>
    <div class="row"><button class="btn pr" id="proponer">Proponer otra vez</button><span class="ia" id="ia" style="flex:1"><i class="dot"></i><span id="iaTxt">Comprobando la IA de Chrome…</span><button class="btn" id="iaActivar" hidden>Activar</button></span></div>
    <div id="res"></div>
-   <div id="docBuscar"></div>
-   <details id="ajustes"><summary><b>Ajustes</b> · cómo hablas, documento de Chatwoot y frases aprendidas</summary><div style="margin-top:8px">
+   <details id="ajustes"><summary><b>Ajustes</b> · cómo hablas y frases aprendidas</summary><div style="margin-top:8px">
     <div id="estilo"></div>
     <p class="n" style="margin-top:8px"><button class="btn" id="diag" style="min-height:26px;padding:2px 8px;font-size:11px">Copiar diagnóstico</button> si algo no se lee bien (sin mensajes ni nombres).</p>
     <p class="n" style="margin-top:6px">Prueba gratuita. La ficha, tu estilo y las frases se guardan solo en este navegador. Nada se envía sin que tú lo pulses.</p>
    </div></details>
   </div>
+  <div class="b" id="carpetas" style="padding-top:0;border-top:0"></div>
   <div class="t" id="toast" hidden></div>`;
   const $ = id => root.getElementById(id);
   const detalles = raiz.querySelector('details');
@@ -176,9 +178,10 @@
     const abierto = $('estilo').querySelector('#estiloDet')?.open ? 'open' : '';
     const frasesAbierto = $('estilo').querySelector('#frasesDet')?.open ? 'open' : '';
     const frases = await leer(K_FRASES, {});
-    const nFrases = Object.values(frases).reduce((a, l) => a + l.filter(f => f.o !== 'doc').length, 0);
-    const doc = await leer(K_DOC, {});
-    const resumenFrases = Object.entries(frases).filter(([k, l]) => k !== '_doc' && l.length).map(([k, l]) => `<span class="chip v">${esc((CUERPOS[k] || ['General'])[0])}: ${l.length}</span>`).join('');
+    const nFrases = Object.values(frases).reduce((a, l) => a + l.length, 0);
+    const perfil = await leer(K_PERFIL, {});
+    const aprendidoRel = Object.entries(NOMBRES_REL).filter(([k]) => perfil[k]?.n).map(([k, v]) => `<span class="chip v">Con ${v.toLowerCase()}s: ${perfil[k].n} mensajes · ${rasgosPerfil(perfil[k]).join(' · ')}</span>`).join('');
+    const resumenFrases = Object.entries(frases).filter(([, l]) => l.length).map(([k, l]) => `<span class="chip v">${esc((CUERPOS[k] || ['General'])[0])}: ${l.length}</span>`).join('');
     $('estilo').innerHTML = `<details id="estiloDet" ${abierto}><summary><b>Cómo hablo</b> · ${esc(user?.name || 'tu estilo')}${e.aprendido.length ? ` · ${e.aprendido.length} cosas aprendidas` : ''}</summary><div class="box" style="margin-top:6px">
      <p class="n" style="margin-bottom:6px">El saludo, la despedida y los emojis se aplican a las respuestas tipo; las instrucciones las usa la IA de Chrome.</p>
      <label class="n" style="display:block">Saludo<input type="text" id="eSal" value="${esc(e.saludo)}" placeholder="Ej.: ¡Hola, {nombre}! o Buenos días, {nombre}." maxlength="60"></label>
@@ -187,12 +190,8 @@
      <label class="n" style="display:flex;gap:6px;align-items:center;margin-top:14px"><input type="checkbox" id="eBreve" ${e.breve ? 'checked' : ''}> Muy breve</label></div>
      <label class="n" style="display:block;margin-top:6px">Instrucciones de cómo hablo<textarea id="eNotas" maxlength="400" placeholder="Ej.: Tuteo siempre, cercana, frases cortas. Nunca digo «estimado».">${esc(e.notas)}</textarea></label>
      ${e.aprendido.length ? `<p class="n" style="margin-top:6px">Aprendido de tus retoques:</p><div class="chips">${e.aprendido.map(a => `<span class="chip v">${esc(a)}</span>`).join('')}</div>` : ''}
+     ${aprendidoRel ? `<p class="n" style="margin-top:6px">Cómo escribes a cada uno (se aprende de tus mensajes y ajusta las propuestas):</p><div class="chips">${aprendidoRel}</div>` : ''}
      <div class="row" style="margin-top:8px"><button class="btn pr" id="eGuardar">Guardar</button><button class="btn" id="eOlvidar">Olvidar lo aprendido</button></div></div></details>
-     <details id="docDet" ${$('estilo').querySelector('#docDet')?.open ? 'open' : ''} style="margin-top:8px"><summary><b>Documento de respuestas de Chatwoot</b> · ${doc.url ? (doc.error ? 'no se pudo leer' : `${doc.n || 0} respuestas`) : 'sin vincular'}</summary><div class="box" style="margin-top:6px">
-     <p class="n" style="margin-bottom:6px">Pega el enlace del Google Doc con vuestras respuestas habituales. Se usa solo en Chatwoot y se vuelve a leer cada vez que abres el panel, así que lo que cambiéis en el documento llega solo. Chrome lo abre con tu cuenta de Google: tienes que poder verlo.</p>
-     <div class="row" style="flex-wrap:nowrap"><input type="text" id="docUrl" value="${esc(doc.url || '')}" placeholder="https://docs.google.com/document/d/…"><button class="btn pr" id="docVincular">Vincular</button></div>
-     ${doc.url ? `<p class="n" style="margin-top:6px">${doc.error ? esc(doc.error) : `Leído ${doc.leido ? new Date(doc.leido).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}.`} <button class="btn" id="docLeer" style="min-height:24px;padding:1px 8px">Leer ahora</button> <button class="btn" id="docQuitar" style="min-height:24px;padding:1px 8px">Desvincular</button></p>` : ''}
-     </div></details>
      <details id="frasesDet" ${frasesAbierto} style="margin-top:8px"><summary><b>Frases aprendidas</b> · ${nFrases} guardadas</summary><div class="box" style="margin-top:6px">
      <p class="n" style="margin-bottom:6px">Respuestas que el equipo ya ha enviado en Chatwoot, guardadas junto a la pregunta a la que contestaban. Cuando alguien pregunta algo parecido, salen como propuesta. Se aprenden solas; aquí puedes añadir más a mano (una por bloque, separadas por una línea en blanco) o borrarlas.</p>
      <textarea id="fPegar" maxlength="20000" placeholder="Documentos:&#10;&#10;Hola {nombre}! Para darte de alta necesito foto del DNI por las dos caras...&#10;&#10;Baja:&#10;&#10;No te preocupes, cuídate mucho 💪"></textarea>
@@ -203,38 +202,15 @@
   function pintarPropuestas(r, error) {
     $('res').innerHTML = (error ? `<div class="err">${esc(error)}</div>` : '') + (r ? `
      <div><div class="chips" style="margin-bottom:6px"><span class="chip">${esc(r.tipo || 'Propuestas')}</span><span class="n">${r.ia ? 'Propuesto por la IA de Chrome' : r.fija ? 'Respuesta habitual del equipo' : r.propias ? 'Con vuestras frases' : 'Respuestas tipo'}</span></div>${r.resumen ? `<p style="margin:0 0 8px">${esc(r.resumen)}</p>` : ''}
-     ${(r.respuestas || []).map((x, i) => `<div class="box sg"><div class="lab">${esc(x.etiqueta)}</div><p>${esc(sinMarcas(x.texto))}</p><div class="row"><button class="btn pr" data-usar="${i}">Usar esta</button><button class="btn" data-copiar="${i}">Copiar</button></div></div>`).join('')}
+     ${(r.respuestas || []).map((x, i) => `<div class="box sg"><div class="lab">${esc(x.etiqueta)}</div><p>${esc(sinMarcas(x.texto))}</p><div class="row"><button class="btn pr" data-usar="${i}">Usar esta</button><button class="btn" data-copiar="${i}">Copiar</button><button class="btn" data-guardar="${i}" title="Guardar en una de tus carpetas">A carpeta</button></div></div>`).join('')}
      ${r.datos?.length ? `<h3 style="margin-top:4px">Datos detectados</h3><div class="box"><ul class="dat">${r.datos.map((d, i) => `<li><input type="checkbox" id="d${i}" checked><label for="d${i}" style="display:flex;gap:8px"><span>${esc(d.campo)}</span><b>${esc(d.valor)}</b></label></li>`).join('')}</ul><button class="btn" id="guardarDatos" style="margin-top:6px">Guardar en la ficha</button></div>` : ''}
      </div>` : '');
   }
 
-  // Buscador del documento de Chatwoot: las secciones que más encajan con lo que ha escrito,
-  // y un cuadro para buscar cualquier otra por palabras.
-  let docActual = { bloque: '', frases: {}, dichos: [] };
-  function pintarDoc(bloque, frases, dichos) {
-    docActual = { bloque, frases, dichos };
-    const doc = frases?._doc || [];
-    if (canal !== 'chatwoot' || !doc.length) { $('docBuscar').innerHTML = ''; return; }
-    const abierto = $('docBuscar').querySelector('details')?.open ? 'open' : '';
-    const q = $('docBuscar').querySelector('#docQ')?.value || '';
-    $('docBuscar').innerHTML = `<details ${abierto}><summary><b>Buscar en el documento</b> · ${doc.length} respuestas</summary><div class="box" style="margin-top:6px">
-      <input type="text" id="docQ" value="${esc(q)}" placeholder="Escribe una palabra: nómina, evento, app, PRL…"><div id="docLista" style="margin-top:6px"></div></div></details>`;
-    listarDoc();
-  }
-  function listarDoc() {
-    const doc = docActual.frases?._doc || [];
-    const q = ($('docQ')?.value || '').trim();
-    const lista = q ? relevantes(q, { _doc: doc }, 'chatwoot', [], 6).concat(doc.filter(f => (f.titulo + ' ' + f.t).toLowerCase().includes(q.toLowerCase()))).filter((f, i, a) => a.indexOf(f) === i).slice(0, 6)
-      : relevantes(docActual.bloque, { _doc: doc }, 'chatwoot', [], 6);
-    docActual.lista = lista;
-    $('docLista').innerHTML = lista.length ? lista.map((f, i) => `<div class="box sg dsg" style="background:var(--bg,#fff)"><div class="lab">${esc(f.titulo || 'Sin título')}</div><p>${esc(rellenar(f.t).slice(0, 400))}${f.t.length > 400 ? '…' : ''}</p><div class="row"><button class="btn pr" data-doc-usar="${i}">Usar esta</button><button class="btn" data-doc-copiar="${i}">Copiar</button></div></div>`).join('')
-      : `<p class="n">${q ? 'No encuentro nada con esa palabra.' : 'Nada del documento encaja claramente con este mensaje. Busca por palabra.'}</p>`;
-  }
   const rellenar = t => { const n = ultimo?.nombre || ''; return n ? t.replace(/\{nombre\}/g, n) : t.replace(/,?\s*\{nombre\}/g, ''); };
 
   // Con quién se habla: lo deduce solo y se puede cambiar con un clic (se recuerda para ese chat).
   const K_REL = 'respuestasIA.relaciones';
-  const NOMBRES_REL = { companero: 'Compañero', trabajador: 'Trabajador', candidato: 'Candidato' };
   const claveRel = c => c.grupo ? 'grupo:' + c.grupo + '|' + (c.nombre || '') : claveFicha(c);
   async function relacionDe(contacto, mensajes) {
     const fijada = (await leer(K_REL, {}))[claveRel(contacto)];
@@ -260,7 +236,7 @@
     const estilo = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
     const { user } = await chrome.storage.local.get('user').catch(() => ({}));
     await cosechar(mensajes, contacto.nombre, canal);
-    const frases = await leer(K_FRASES, {});
+    const frases = { ...(await leer(K_FRASES, {})), _carpetas: carpetasEnFrases(await C.todas()) };
     const dichos = mensajes.filter(m => m.rol === 'equipo').map(m => prepararFrase(m.texto, contacto.nombre, true)).filter(Boolean);
     const enCurso = mensajes.slice(-6).some(m => m.rol === 'equipo');
     const conv = claveConversacion(lectura);
@@ -268,53 +244,169 @@
     const bloque = bloqueOtro(mensajes).map(m => m.texto).join('\n');
     const relacion = await relacionDe(contacto, mensajes);
     pintarRelacion(relacion);
+    // Poco a poco: cómo escribes tú a compañeros, trabajadores y candidatos (de tus propios mensajes).
+    // En Chatwoot los mensajes del equipo pueden ser de otras personas, así que ahí no se cuenta.
+    const perfil = await leer(K_PERFIL, {});
+    if (canal !== 'chatwoot' && aprenderPerfil(perfil, relacion, mensajes.filter(m => m.rol === 'equipo').map(m => m.texto), contacto.nombre)) await guardar(K_PERFIL, perfil);
+    estilo.perfil = perfil[relacion];
     const base = plantillas(bloque || ult.texto, nombre, estilo, ficha, frases, dichos, canal, conv, enCurso, relacion);
-    const utiles = relevantes(bloque, frases, canal, dichos, 5);
-    pintarDoc(bloque, frases, dichos);
+    const utiles = relevantes(bloque, frases, canal, dichos, 5, relacion);
     // Primero, al instante, vuestras frases y las respuestas tipo.
-    ultimo = { clave: k, contacto, propuestas: base, nombre, conv };
+    ultimo = { clave: k, contacto, propuestas: base, nombre, conv, relacion };
     pintarPropuestas(base);
     // Después, si el ordenador tiene la IA de Chrome, la mejora (la autocandidatura por correo va tal cual).
     if (estadoIA !== 'available' || base.fija) return;
     const turno = ++turnoIA;
     $('iaTxt').textContent = 'La IA de Chrome está redactando otras propuestas…';
-    const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, relacion === 'companero' ? [] : utiles, canal, relacion));
+    const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, relacion === 'companero' ? utiles.filter(f => f.o === 'carpeta') : utiles, canal, relacion));
     pintarIA(estadoIA);
     if (turno !== turnoIA || ultimo?.conv !== conv) return; // ya se cambió de conversación
     const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
       .map(x => ({ etiqueta: String(x.etiqueta || 'Propuesta').slice(0, 40), texto: String(x.texto).slice(0, 1200) }));
     if (!lista.length) { $('iaTxt').textContent = 'La IA de Chrome no ha respondido esta vez: tienes las respuestas tipo.'; return; }
-    // Si hay una respuesta del documento o del equipo que encaja, se queda junto a las de la IA.
+    // Si hay una respuesta de vuestras carpetas o del equipo que encaja, se queda junto a las de la IA.
     const propia = base.respuestas.find(r => r.propia);
     const respuestas = propia ? [...lista.slice(0, 2), propia] : [...lista, ...base.respuestas].slice(0, 3);
     const datos = relacion === 'companero' ? [] : (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && /^(disponib|ciudad|talla|veh[ií]culo|documento)/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) }));
-    ultimo = { clave: k, contacto, nombre, conv, propuestas: { tipo: base.tipo, clave: base.clave, resumen: '', respuestas, ia: true, datos: datos.length ? datos : base.datos } };
+    ultimo = { clave: k, contacto, nombre, conv, relacion, propuestas: { tipo: base.tipo, clave: base.clave, resumen: '', respuestas, ia: true, datos: datos.length ? datos : base.datos } };
     pintarPropuestas(ultimo.propuestas);
   }
   let turnoIA = 0;
 
-  // Lee el Google Doc como texto (con la sesión de Google de este Chrome) y guarda sus respuestas para Chatwoot.
-  async function leerDoc(url) {
-    const id = idDoc(url);
-    let error = '', n = 0;
-    try {
-      const r = await fetch(`https://docs.google.com/document/d/${id}/export?format=txt`, { credentials: 'include', cache: 'no-store' });
-      const texto = await r.text();
-      if (!r.ok || /^\s*<(!doctype|html)/i.test(texto)) throw new Error(r.status === 404 ? 'no-existe' : 'sin-permiso');
-      const fr = await leer(K_FRASES, {});
-      n = cargarDocEnFrases(texto.replace(/^\uFEFF/, ''), fr);
-      await guardar(K_FRASES, fr);
-    } catch (e) {
-      error = e.message === 'no-existe' ? 'No encuentro ese documento. Revisa el enlace.' : 'No he podido leer el documento. Ábrelo en una pestaña de Chrome con tu cuenta de Google y pulsa «Leer ahora».';
-    }
-    const doc = { url, n, leido: Date.now(), error };
-    if (error) { const prev = await leer(K_DOC, {}); if (prev.url === url && prev.n) Object.assign(doc, { n: prev.n, leido: prev.leido }); }
-    await guardar(K_DOC, doc);
-    return doc;
+  // ---------- carpetas de respuestas (propias y compartidas) ----------
+  const cEstado = { abiertas: new Set(), editando: null, compartiendo: null, pegando: null, borrando: null, items: [] };
+  const TEXTOS_SYNC = {
+    ok: 'Guardadas en tu cuenta de Agenda Staff: las que compartas les salen a esos compañeros.',
+    'sin-tabla': 'De momento se guardan solo en este navegador: falta activar las carpetas compartidas en el servidor del equipo.',
+    'sin-sesion': 'Inicia sesión en Agenda Staff para compartirlas. Mientras, se guardan en este navegador.',
+    error: 'No he podido conectar con el servidor del equipo: se guardan aquí y se suben después.',
+    local: ''
+  };
+  const paraSel = (v = 'todos') => `<select id="crPara" style="width:auto">${Object.entries(C.PARA).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${k === 'todos' ? 'Para todos' : 'Para ' + n.toLowerCase()}</option>`).join('')}</select>`;
+  function formRespuesta(cid, r = {}) {
+    return `<div class="box" style="margin-top:6px"><input type="text" id="crTitulo" maxlength="80" placeholder="Título (ej.: Cómo descargar la nómina)" value="${esc(r.titulo || '')}">
+     <textarea id="crTexto" maxlength="2000" style="margin-top:6px;min-height:90px" placeholder="¡Hola, {nombre}! …">${esc(r.texto || '')}</textarea>
+     <div class="row" style="margin-top:6px">${paraSel(r.para)}<button class="btn pr" data-c-guardar-r="${cid}" data-rid="${esc(r.id || '')}">Guardar</button><button class="btn" data-c-cancelar="1">Cancelar</button></div>
+     <p class="n" style="margin-top:4px">Escribe {nombre} donde quieras que vaya el nombre de la persona.</p></div>`;
   }
-  async function refrescarDoc() {
-    const doc = await leer(K_DOC, {});
-    if (doc.url && Date.now() - (doc.leido || 0) > 10 * 60 * 1000) { await leerDoc(doc.url); pintarEstilo(); }
+  function fichaRespuesta(r, c, idx) {
+    return `<div class="cr"><div class="lab">${esc(r.titulo || 'Sin título')} <span class="chip off">${esc(r.para && r.para !== 'todos' ? C.PARA[r.para] : 'Todos')}</span></div><p>${esc(rellenar(r.texto).slice(0, 500))}${r.texto.length > 500 ? '…' : ''}</p>
+     <div class="row"><button class="btn pr mini" data-c-usar="${idx}">Usar esta</button><button class="btn mini" data-c-copiar="${idx}">Copiar</button>${c.mia ? `<button class="btn mini" data-c-editar="${c.id}" data-rid="${esc(r.id)}">Editar</button><button class="btn mini" data-c-borrar-r="${c.id}" data-rid="${esc(r.id)}" aria-label="Borrar respuesta">Borrar</button>` : ''}</div>
+     ${cEstado.editando?.cid === c.id && cEstado.editando.rid === r.id ? formRespuesta(c.id, r) : ''}</div>`;
+  }
+  async function pintarCarpetas() {
+    const d = await C.leer();
+    const todas = await C.todas();
+    const caja = $('carpetas');
+    const abierto = caja.querySelector('#carpDet')?.open ?? false;
+    const q = caja.querySelector('#cQ')?.value || '';
+    const enfocado = root.activeElement?.id;
+    const total = todas.reduce((a, c) => a + (c.respuestas || []).length, 0);
+    cEstado.items = [];
+    const lista = [];
+    if (q.trim()) {
+      const qq = q.trim().toLowerCase();
+      const fr = carpetasEnFrases(todas);
+      const hits = relevantes(q, { _c: fr }, canal || 'whatsapp', [], 12).concat(fr.filter(f => (f.titulo + ' ' + f.carpeta + ' ' + f.t).toLowerCase().includes(qq))).filter((f, i, a) => a.indexOf(f) === i).slice(0, 12);
+      lista.push(hits.length ? hits.map(f => { cEstado.items.push(f.t); return `<div class="cr"><div class="lab">${esc(f.carpeta)}${f.titulo ? ' · ' + esc(f.titulo) : ''}</div><p>${esc(rellenar(f.t).slice(0, 500))}</p><div class="row"><button class="btn pr mini" data-c-usar="${cEstado.items.length - 1}">Usar esta</button><button class="btn mini" data-c-copiar="${cEstado.items.length - 1}">Copiar</button></div></div>`; }).join('') : '<p class="n">No encuentro nada con eso en tus carpetas.</p>');
+    } else {
+      for (const c of todas) {
+        const resps = c.respuestas || [];
+        const compartida = c.mia ? (c.todo_equipo ? 'Todo el equipo' : c.compartida_con?.length ? `Compartida con ${c.compartida_con.length}` : '') : `De ${esc(String(c.autor || 'un compañero').split('@')[0])}`;
+        lista.push(`<details class="cf" data-cid="${c.id}" ${cEstado.abiertas.has(c.id) ? 'open' : ''}><summary><b>${esc(c.nombre)}</b> · ${resps.length} ${resps.length === 1 ? 'respuesta' : 'respuestas'}${compartida ? ` <span class="chip${c.mia ? ' v' : ''}">${compartida}</span>` : ''}</summary><div style="margin-top:4px">
+         ${resps.map(r => { cEstado.items.push(r.texto); return fichaRespuesta(r, c, cEstado.items.length - 1); }).join('') || '<p class="n">Carpeta vacía.</p>'}
+         ${c.mia ? `${cEstado.editando?.cid === c.id && !cEstado.editando.rid ? formRespuesta(c.id) : ''}
+         ${cEstado.pegando === c.id ? `<div class="box" style="margin-top:6px"><p class="n" style="margin-bottom:4px">Pega varias respuestas de golpe (por ejemplo, del documento del equipo). Un título en MAYÚSCULAS o terminado en «:» y su texto debajo; o un bloque por respuesta separado por una línea en blanco.</p><textarea id="cPegarTxt" maxlength="40000" style="min-height:110px"></textarea><div class="row" style="margin-top:6px">${paraSel()}<button class="btn pr" data-c-pegar-ok="${c.id}">Añadir</button><button class="btn" data-c-cancelar="1">Cancelar</button></div></div>` : ''}
+         ${cEstado.compartiendo === c.id ? `<div class="box" style="margin-top:6px"><label class="n" style="display:block">Correos de los compañeros (separados por comas)<textarea id="cCorreos" maxlength="4000" placeholder="nombre@workout-events.com, otra@workout-events.com">${esc((c.compartida_con || []).join(', '))}</textarea></label>
+           <label class="n" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="cTodos" ${c.todo_equipo ? 'checked' : ''}> Compartir con todo el equipo</label>
+           <p class="n" style="margin-top:4px">Ellos la ven y usan sus respuestas; cambiarla solo puedes tú.</p>
+           <div class="row" style="margin-top:6px"><button class="btn pr" data-c-compartir-ok="${c.id}">Guardar</button><button class="btn" data-c-cancelar="1">Cancelar</button></div></div>` : ''}
+         <div class="row" style="margin-top:6px"><button class="btn mini" data-c-nueva-r="${c.id}">+ Respuesta</button><button class="btn mini" data-c-pegar="${c.id}">Pegar varias</button><button class="btn mini" data-c-compartir="${c.id}">Compartir</button><button class="btn mini" data-c-renombrar="${c.id}">Renombrar</button><button class="btn mini" data-c-borrar="${c.id}">${cEstado.borrando === c.id ? '¿Seguro? Pulsa otra vez' : 'Borrar carpeta'}</button></div>` : ''}
+        </div></details>`);
+      }
+      if (!todas.length) lista.push('<p class="n">Aún no tienes carpetas. Crea una (por ejemplo «Nóminas» o «Bienvenida») y guarda ahí tus respuestas base, todas las que quieras. También puedes guardar cualquier propuesta con «A carpeta».</p>');
+    }
+    caja.innerHTML = `<details id="carpDet" ${abierto ? 'open' : ''}><summary><b>Carpetas de respuestas</b> · ${todas.length} ${todas.length === 1 ? 'carpeta' : 'carpetas'}, ${total} respuestas</summary><div class="box" style="margin-top:6px">
+      <input type="text" id="cQ" value="${esc(q)}" placeholder="Buscar en tus carpetas: nómina, evento, app…">
+      <div style="margin-top:4px">${lista.join('')}</div>
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="cNueva" maxlength="80" placeholder="Nombre de una carpeta nueva"><button class="btn" id="cCrear">Crear</button></div>
+      ${TEXTOS_SYNC[d.estado] ? `<p class="n" style="margin-top:6px">${TEXTOS_SYNC[d.estado]}</p>` : ''}</div></details>`;
+    if (enfocado === 'cQ') { const i = $('cQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  }
+  // Escribe o copia un texto de una carpeta en la conversación abierta.
+  async function entregar(texto, escribir) {
+    texto = rellenar(texto);
+    const quien = ultimo ? { nombre: ultimo.nombre, nombreCompleto: ultimo.contacto.nombre || '', tipo: ultimo.propuestas?.clave || '', relacion: ultimo.relacion || '' } : {};
+    if (escribir && canal && pestana != null) {
+      const r = await hablar({ ria: 'escribir', texto, ...quien });
+      if (r?.ok) return aviso('Escrito en el cuadro. Revísalo y envíalo tú.');
+    }
+    if (await copiar(sinMarcas(texto))) { aviso(escribir && canal ? 'No he podido escribir en el cuadro: lo he copiado, pégalo con Ctrl+V.' : 'Copiado'); if (canal) hablar({ ria: 'vigilar', texto, ...quien }); } else aviso('No se pudo copiar');
+  }
+  async function clicCarpetas(t) {
+    const ds = t.dataset;
+    if (t.id === 'cCrear') {
+      const n = limpio($('cNueva').value);
+      if (!n) return aviso('Ponle un nombre a la carpeta'), true;
+      const c = await C.crear(n); cEstado.abiertas.add(c.id); cEstado.editando = { cid: c.id, rid: '' };
+      aviso('Carpeta creada: añade tus respuestas'); pintarCarpetas(); return true;
+    }
+    if (ds.cUsar != null || ds.cCopiar != null) { const x = cEstado.items[+(ds.cUsar ?? ds.cCopiar)]; if (x) await entregar(x, ds.cUsar != null); return true; }
+    if (ds.cCancelar) { cEstado.editando = cEstado.compartiendo = cEstado.pegando = null; pintarCarpetas(); return true; }
+    if (ds.cNuevaR) { cEstado.editando = { cid: ds.cNuevaR, rid: '' }; cEstado.pegando = cEstado.compartiendo = null; pintarCarpetas(); return true; }
+    if (ds.cEditar) { cEstado.editando = { cid: ds.cEditar, rid: ds.rid }; pintarCarpetas(); return true; }
+    if (ds.cGuardarR) {
+      const r = await C.guardarRespuesta(ds.cGuardarR, { id: ds.rid || undefined, titulo: $('crTitulo').value, texto: $('crTexto').value, para: $('crPara').value });
+      if (!r) return aviso('Escribe el texto de la respuesta'), true;
+      cEstado.editando = null; aviso('Guardada en la carpeta'); pintarCarpetas(); return true;
+    }
+    if (ds.cBorrarR) { await C.borrarRespuesta(ds.cBorrarR, ds.rid); aviso('Respuesta borrada'); pintarCarpetas(); return true; }
+    if (ds.cPegar) { cEstado.pegando = ds.cPegar; cEstado.editando = cEstado.compartiendo = null; pintarCarpetas(); return true; }
+    if (ds.cPegarOk) {
+      const secciones = seccionesDoc($('cPegarTxt').value);
+      const para = $('crPara').value;
+      for (const x of secciones) await C.guardarRespuesta(ds.cPegarOk, { titulo: x.titulo ? x.titulo.toLowerCase().replace(/^./, l => l.toUpperCase()) : '', texto: x.t, para });
+      cEstado.pegando = null; aviso(secciones.length ? `Añadidas ${secciones.length} respuestas` : 'No he encontrado respuestas en ese texto'); pintarCarpetas(); return true;
+    }
+    if (ds.cCompartir) { cEstado.compartiendo = ds.cCompartir; cEstado.editando = cEstado.pegando = null; pintarCarpetas(); return true; }
+    if (ds.cCompartirOk) {
+      const lista = C.correos($('cCorreos').value), todos = $('cTodos').checked;
+      await C.compartir(ds.cCompartirOk, lista, todos);
+      cEstado.compartiendo = null;
+      const st = (await C.leer()).estado;
+      aviso(todos ? 'Compartida con todo el equipo' : lista.length ? `Compartida con ${lista.length} ${lista.length === 1 ? 'compañero' : 'compañeros'}` : 'Ya no se comparte con nadie');
+      if (st !== 'ok' && (todos || lista.length)) setTimeout(() => aviso(TEXTOS_SYNC[st] || ''), 1800);
+      pintarCarpetas(); return true;
+    }
+    if (ds.cRenombrar) {
+      const fila = t.closest('details');
+      if (!fila.querySelector('#cNombre')) { t.insertAdjacentHTML('afterend', `<span class="row" style="flex-wrap:nowrap;width:100%"><input type="text" id="cNombre" maxlength="80" value="${esc(fila.querySelector('summary b').textContent)}"><button class="btn pr mini" data-c-renombrar-ok="${ds.cRenombrar}">Guardar</button></span>`); $('cNombre').focus(); }
+      return true;
+    }
+    if (ds.cRenombrarOk) { await C.renombrar(ds.cRenombrarOk, $('cNombre').value); pintarCarpetas(); return true; }
+    if (ds.cBorrar) {
+      if (cEstado.borrando !== ds.cBorrar) { cEstado.borrando = ds.cBorrar; pintarCarpetas(); return true; }
+      cEstado.borrando = null; await C.borrar(ds.cBorrar); aviso('Carpeta borrada'); pintarCarpetas(); return true;
+    }
+    // Guardar una propuesta en una carpeta.
+    if (ds.guardar != null) {
+      const sg = t.closest('.sg');
+      if (sg.querySelector('.gsel')) return true;
+      const mias = (await C.todas()).filter(c => c.mia);
+      sg.insertAdjacentHTML('beforeend', `<div class="row gsel" style="margin-top:6px;flex-wrap:nowrap"><select id="gSel">${mias.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}<option value="">Carpeta nueva…</option></select><button class="btn pr mini" data-guardar-ok="${ds.guardar}">Guardar</button></div>`);
+      return true;
+    }
+    if (ds.guardarOk != null) {
+      const x = ultimo?.propuestas?.respuestas?.[+ds.guardarOk];
+      if (!x) return true;
+      let cid = $('gSel').value;
+      if (!cid) cid = (await C.crear('Mis respuestas')).id;
+      // Se guarda con {nombre} en vez del nombre de esta persona, para que sirva para cualquiera.
+      const texto = ultimo.nombre ? x.texto.replace(new RegExp(`(^|[^\\p{L}])${ultimo.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'gu'), '$1{nombre}') : x.texto;
+      await C.guardarRespuesta(cid, { titulo: x.etiqueta && !/^Propuesta \d|^Carpeta/.test(x.etiqueta) ? x.etiqueta : '', texto, para: ultimo.relacion || 'todos' });
+      t.closest('.gsel').remove(); aviso('Guardada en la carpeta'); pintarCarpetas(); return true;
+    }
+    return false;
   }
 
   async function copiar(texto) {
@@ -327,6 +419,7 @@
     const t = ev.target.closest('button');
     if (!t) return;
     if (t.id === 'proponer') return proponer(false);
+    if (await clicCarpetas(t)) return;
     if (t.dataset.rel && lectura) {
       const rels = await leer(K_REL, {});
       rels[claveRel(lectura.contacto)] = t.dataset.rel;
@@ -335,18 +428,10 @@
     }
     if (t.id === 'iaActivar') { try { pintarIA('downloading'); const s = await crearIA(); s.destroy(); pintarIA('available'); } catch (_) { await comprobarIA(); } return; }
     if (t.id === 'diag') { const d = await hablar({ ria: 'diagnostico' }); aviso(d?.texto && await copiar(d.texto) ? 'Diagnóstico copiado: pégalo en el chat con Claude' : 'No se pudo copiar'); return; }
-    if (t.dataset.docUsar != null || t.dataset.docCopiar != null) {
-      const f = docActual.lista?.[+(t.dataset.docUsar ?? t.dataset.docCopiar)];
-      if (!f || !ultimo) return;
-      ultimo.propuestas = { ...ultimo.propuestas, respuestas: [{ etiqueta: f.titulo, texto: rellenar(f.t) }, ...ultimo.propuestas.respuestas] };
-      pintarPropuestas(ultimo.propuestas);
-      root.querySelector(t.dataset.docUsar != null ? '[data-usar="0"]' : '[data-copiar="0"]')?.click();
-      return;
-    }
     if (t.dataset.usar != null || t.dataset.copiar != null) {
       const texto = ultimo?.propuestas?.respuestas?.[+(t.dataset.usar ?? t.dataset.copiar)]?.texto;
       if (!texto) return;
-      const quien = { nombre: ultimo.nombre, nombreCompleto: ultimo.contacto.nombre || '', tipo: ultimo.propuestas.clave || '' };
+      const quien = { nombre: ultimo.nombre, nombreCompleto: ultimo.contacto.nombre || '', tipo: ultimo.propuestas.clave || '', relacion: ultimo.relacion || '' };
       if (t.dataset.usar != null) {
         const r = await hablar({ ria: 'escribir', texto, ...quien });
         if (r?.ok) return aviso('Escrito en el cuadro. Revísalo y envíalo tú.');
@@ -387,19 +472,6 @@
       aviso(n ? `Añadidas ${n} frases. Ya salen en las propuestas.` : 'No he encontrado frases nuevas');
       return pintarEstilo();
     }
-    if (t.id === 'docVincular' || t.id === 'docLeer') {
-      const url = t.id === 'docVincular' ? limpio($('docUrl').value) : (await leer(K_DOC, {})).url;
-      if (!idDoc(url)) return aviso('Ese enlace no es de un documento de Google Docs');
-      aviso('Leyendo el documento…');
-      const r = await leerDoc(url);
-      aviso(r.error ? r.error : `Documento vinculado: ${r.n} respuestas para Chatwoot`);
-      if (canal === 'chatwoot' && ultimo) proponer(false);
-      return pintarEstilo();
-    }
-    if (t.id === 'docQuitar') {
-      const fr = await leer(K_FRASES, {}); cargarDocEnFrases('', fr); await guardar(K_FRASES, fr);
-      await guardar(K_DOC, {}); aviso('Documento desvinculado'); return pintarEstilo();
-    }
     if (t.id === 'fOlvidar') { await guardar(K_FRASES, {}); aviso('Frases borradas'); return pintarEstilo(); }
     if (t.id === 'eGuardar' || t.id === 'eOlvidar') {
       const e = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
@@ -411,8 +483,11 @@
       if (ultimo) proponer(false);
     }
   });
-  root.addEventListener('input', ev => { if (ev.target.id === 'docQ') listarDoc(); });
-  root.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'nota') { ev.preventDefault(); $('addNota').click(); } });
+  let cBusca = 0;
+  root.addEventListener('input', ev => { if (ev.target.id === 'cQ') { clearTimeout(cBusca); cBusca = setTimeout(pintarCarpetas, 200); } });
+  // Recordar qué carpetas están abiertas al volver a pintar.
+  root.addEventListener('toggle', ev => { const id = ev.target.dataset?.cid; if (id) ev.target.open ? cEstado.abiertas.add(id) : cEstado.abiertas.delete(id); }, true);
+  root.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'nota') { ev.preventDefault(); $('addNota').click(); } if (ev.key === 'Enter' && ev.target.id === 'cNueva') { ev.preventDefault(); $('cCrear').click(); } if (ev.key === 'Enter' && ev.target.id === 'cNombre') { ev.preventDefault(); root.querySelector('[data-c-renombrar-ok]')?.click(); } });
 
   // Al abrir el desplegable, leer la conversación y proponer (es gratis e instantáneo).
   detalles.addEventListener('toggle', () => { guardar('respuestasIA.desplegado', detalles.open); if (detalles.open) refrescar(true); });
@@ -431,7 +506,14 @@
   // El lector de cada página avisa al cargar y al volver a ella: si es la pestaña de delante, se actualiza.
   chrome.runtime.onMessage.addListener((m, sender) => { if (m?.ria === 'hola' && fija == null && sender.tab?.active) buscarPestana(); });
   comprobarIA();
-  refrescarDoc();
+  pintarCarpetas();
+  C.sincronizar().then(pintarCarpetas).catch(() => {});
+  // Las carpetas compartidas por otros compañeros llegan solas (cada 5 minutos con el panel abierto).
+  setInterval(() => { if (!document.hidden) C.sincronizar().then(pintarCarpetas).catch(() => {}); }, 5 * 60 * 1000);
+  chrome.storage.onChanged?.addListener((c, area) => { if (area === 'local' && c['respuestasIA.carpetas'] && !root.activeElement?.closest?.('#carpetas')) pintarCarpetas(); });
+  // El documento de Chatwoot ya no se usa: se borra lo que quedara guardado de él.
+  leer(K_FRASES, {}).then(fr => { if (fr._doc) { delete fr._doc; guardar(K_FRASES, fr); } });
+  chrome.storage.local.remove('respuestasIA.docChatwoot').catch?.(() => {});
   leer('respuestasIA.desplegado', true).then(si => { detalles.open = !!si; buscarPestana(); });
   // Para pruebas: fijar la pestaña que se lee.
   globalThis.RespuestasPanel = { fijarPestana(id) { fija = id; return buscarPestana(); } };
