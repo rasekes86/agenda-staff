@@ -258,9 +258,11 @@
   }
 
   // ---------- escribir en el cuadro (sin enviar) ----------
+  // Negritas: en Gmail van como negrita de verdad; en WhatsApp y Chatwoot, con *asteriscos*, que WhatsApp muestra en negrita.
+  const paraChat = t => String(t).replace(/\*\*(.+?)\*\*/g, '*$1*');
   function textoDe(el) { return el ? limpio(el.value ?? el.innerText ?? '') : ''; }
-  function escribir(el, texto) {
-    if (CANAL !== 'gmail') texto = sinMarcas(texto);
+  async function escribir(el, texto) {
+    if (CANAL !== 'gmail') texto = paraChat(texto);
     el.focus();
     if (el.tagName === 'TEXTAREA') {
       const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
@@ -277,14 +279,25 @@
       document.execCommand('insertHTML', false, aHTML(texto));
     } else {
       document.execCommand('delete', false);
-      texto.split('\n').forEach((linea, i, todas) => {
+      // Como si se pegara: WhatsApp y Chatwoot respetan así los saltos de línea y los párrafos.
+      let pegado = false;
+      try {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', texto);
+        const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+        el.dispatchEvent(ev);
+        pegado = ev.defaultPrevented;
+      } catch (_) {}
+      if (!pegado) texto.split('\n').forEach((linea, i, todas) => {
         if (linea) document.execCommand('insertText', false, linea);
         if (i < todas.length - 1) document.execCommand('insertLineBreak', false) || document.execCommand('insertParagraph', false);
       });
     }
     el.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    const primeraLinea = sinMarcas(texto).split('\n').find(Boolean) || '';
-    return textoDe(el).includes(primeraLinea.slice(0, 20));
+    await new Promise(r => setTimeout(r, 120)); // la web pinta lo pegado un momento después
+    const plano = x => x.replace(/\s+/g, ' ').trim();
+    const primeraLinea = plano(sinMarcas(texto).split('\n').find(Boolean) || '');
+    return plano(textoDe(el)).includes(primeraLinea.slice(0, 20));
   }
 
   // ---------- aprender al enviar ----------
@@ -333,9 +346,11 @@
       nombreActual = String(m.nombre || ''); nombreCompletoActual = String(m.nombreCompleto || ''); tipoActual = String(m.tipo || ''); relacionActual = String(m.relacion || '');
       const el = web.cuadro();
       if (!el) return responder({ ok: false, motivo: 'sin-cuadro' });
-      const ok = escribir(el, texto);
-      if (ok) vigilarEnvio(sinMarcas(texto));
-      responder({ ok, motivo: ok ? '' : 'no-escribe' });
+      escribir(el, texto).then(ok => {
+        if (ok) vigilarEnvio(CANAL === 'gmail' ? sinMarcas(texto) : paraChat(texto));
+        responder({ ok, motivo: ok ? '' : 'no-escribe' });
+      });
+      return true;
     } else if (m.ria === 'vigilar') {
       nombreActual = String(m.nombre || ''); nombreCompletoActual = String(m.nombreCompleto || ''); tipoActual = String(m.tipo || ''); relacionActual = String(m.relacion || '');
       vigilarEnvio(sinMarcas(String(m.texto || '')));

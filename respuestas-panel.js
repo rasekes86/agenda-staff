@@ -80,26 +80,28 @@
   async function comprobarIA() {
     if (!('LanguageModel' in self)) return pintarIA('no');
     try { pintarIA(await LanguageModel.availability(IDIOMA)); } catch (_) { pintarIA('no'); }
+    // Se prepara la IA nada más abrir el panel, así la primera propuesta no espera a cargarla.
+    if (estadoIA === 'available' && !baseIA) crearIA({ initialPrompts: [{ role: 'system', content: SISTEMA }] }).then(b => { baseIA = baseIA || b; }).catch(() => {});
   }
   const crearIA = (opciones = {}) => LanguageModel.create({ ...IDIOMA, ...opciones, monitor(m) { m.addEventListener('downloadprogress', e => { if (estadoIA !== 'available' && e.loaded < 1) pintarIA('downloading', `Descargando la IA de Chrome… ${Math.round(e.loaded * 100)}%`); }); } });
   // Una sesión base con las reglas, que se copia para cada propuesta (más rápido que crearla cada vez).
   let baseIA = null;
   const conTiempo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('tiempo')), ms))]);
-  async function pedirIA(peticion) {
+  async function pedirIA(peticion, signal) {
     let sesion;
     try {
       if (!baseIA) baseIA = await crearIA({ initialPrompts: [{ role: 'system', content: SISTEMA }] });
-      sesion = baseIA.clone ? await baseIA.clone() : await crearIA({ initialPrompts: [{ role: 'system', content: SISTEMA }] });
+      sesion = baseIA.clone ? await baseIA.clone({ signal }) : await crearIA({ initialPrompts: [{ role: 'system', content: SISTEMA }] });
       try {
-        return JSON.parse(await conTiempo(sesion.prompt(peticion, { responseConstraint: ESQUEMA }), 45000));
+        return JSON.parse(await conTiempo(sesion.prompt(peticion, { responseConstraint: ESQUEMA, signal }), 45000));
       } catch (e) {
-        if (e?.message === 'tiempo') throw e;
+        if (e?.message === 'tiempo' || signal?.aborted) throw e;
         // Si el formato falla, se piden en texto plano.
-        const texto = await conTiempo(sesion.prompt('Escribe solo las tres respuestas, separadas por una línea con ###, sin explicaciones.'), 30000);
+        const texto = await conTiempo(sesion.prompt('Escribe solo las tres respuestas, separadas por una línea con ###, sin explicaciones.', { signal }), 30000);
         const respuestas = String(texto).split(/\n?\s*###\s*\n?/).map(t => t.replace(/^\s*(\d[.)]|[-*])\s*/, '').trim()).filter(t => t.length > 3).slice(0, 3).map((t, i) => ({ etiqueta: 'Propuesta ' + (i + 1), texto: t }));
         return respuestas.length ? { respuestas, datos: [] } : null;
       }
-    } catch (e) { console.warn('IA de Chrome:', e?.message || e); if (/destroy|session/i.test(e?.message || '')) baseIA = null; return null; } finally { sesion?.destroy?.(); }
+    } catch (e) { if (signal?.aborted) return null; console.warn('IA de Chrome:', e?.message || e); if (/destroy|session/i.test(e?.message || '')) baseIA = null; return null; } finally { sesion?.destroy?.(); }
   }
 
   // ---------- pestaña abierta ----------
@@ -202,12 +204,12 @@
   function pintarPropuestas(r, error) {
     $('res').innerHTML = (error ? `<div class="err">${esc(error)}</div>` : '') + (r ? `
      <div><div class="chips" style="margin-bottom:6px"><span class="chip">${esc(r.tipo || 'Propuestas')}</span><span class="n">${r.ia ? 'Propuesto por la IA de Chrome' : r.fija ? 'Respuesta habitual del equipo' : r.propias ? 'Con vuestras frases' : 'Respuestas tipo'}</span></div>${r.resumen ? `<p style="margin:0 0 8px">${esc(r.resumen)}</p>` : ''}
-     ${(r.respuestas || []).map((x, i) => `<div class="box sg"><div class="lab">${esc(x.etiqueta)}</div><p>${esc(sinMarcas(x.texto))}</p><div class="row"><button class="btn pr" data-usar="${i}">Usar esta</button><button class="btn" data-copiar="${i}">Copiar</button><button class="btn" data-guardar="${i}" title="Guardar en una de tus carpetas">A carpeta</button></div></div>`).join('')}
+     ${(r.respuestas || []).map((x, i) => `<div class="box sg"><div class="lab">${esc(x.etiqueta)}</div><p>${conNegritas(x.texto)}</p><div class="row"><button class="btn pr" data-usar="${i}">Usar esta</button></div></div>`).join('')}
      ${r.datos?.length ? `<h3 style="margin-top:4px">Datos detectados</h3><div class="box"><ul class="dat">${r.datos.map((d, i) => `<li><input type="checkbox" id="d${i}" checked><label for="d${i}" style="display:flex;gap:8px"><span>${esc(d.campo)}</span><b>${esc(d.valor)}</b></label></li>`).join('')}</ul><button class="btn" id="guardarDatos" style="margin-top:6px">Guardar en la ficha</button></div>` : ''}
      </div>` : '');
   }
 
-  const rellenar = t => { const n = ultimo?.nombre || ''; return n ? t.replace(/\{nombre\}/g, n) : t.replace(/,?\s*\{nombre\}/g, ''); };
+  const rellenar = t => N.rellenarNombre(t, ultimo?.nombre || primero(lectura?.contacto?.nombre) || '');
 
   // Con quién se habla: lo deduce solo y se puede cambiar con un clic (se recuerda para ese chat).
   const K_REL = 'respuestasIA.relaciones';
@@ -232,21 +234,21 @@
     if (!ult) return pintarPropuestas(null, 'No encuentro ningún mensaje del candidato. Abre la conversación o selecciona su texto y vuelve a pulsar.');
     const nombre = primero(contacto.nombre);
     const k = claveFicha(contacto);
-    const ficha = (await leer(K_FICHAS, {}))[k] || {};
-    const estilo = { ...estiloVacio(), ...(await leer(K_ESTILO, {})) };
-    const { user } = await chrome.storage.local.get('user').catch(() => ({}));
+    // Todo lo guardado se lee a la vez (más rápido que uno detrás de otro).
     await cosechar(mensajes, contacto.nombre, canal);
-    const frases = { ...(await leer(K_FRASES, {})), _carpetas: carpetasEnFrases(await C.todas()) };
+    const [fichas, estiloG, { user } = {}, frasesG, carpetas, perfil, relacion] = await Promise.all([
+      leer(K_FICHAS, {}), leer(K_ESTILO, {}), chrome.storage.local.get('user').catch(() => ({})), leer(K_FRASES, {}), C.todas(), leer(K_PERFIL, {}), relacionDe(contacto, mensajes)]);
+    const ficha = fichas[k] || {};
+    const estilo = { ...estiloVacio(), ...estiloG };
+    const frases = { ...frasesG, _carpetas: carpetasEnFrases(carpetas) };
     const dichos = mensajes.filter(m => m.rol === 'equipo').map(m => prepararFrase(m.texto, contacto.nombre, true)).filter(Boolean);
     const enCurso = mensajes.slice(-6).some(m => m.rol === 'equipo');
     const conv = claveConversacion(lectura);
     // Se contesta a lo último que ha escrito la otra persona (todos sus mensajes seguidos).
     const bloque = bloqueOtro(mensajes).map(m => m.texto).join('\n');
-    const relacion = await relacionDe(contacto, mensajes);
     pintarRelacion(relacion);
     // Poco a poco: cómo escribes tú a compañeros, trabajadores y candidatos (de tus propios mensajes).
     // En Chatwoot los mensajes del equipo pueden ser de otras personas, así que ahí no se cuenta.
-    const perfil = await leer(K_PERFIL, {});
     if (canal !== 'chatwoot' && aprenderPerfil(perfil, relacion, mensajes.filter(m => m.rol === 'equipo').map(m => m.texto), contacto.nombre)) await guardar(K_PERFIL, perfil);
     estilo.perfil = perfil[relacion];
     const base = plantillas(bloque || ult.texto, nombre, estilo, ficha, frases, dichos, canal, conv, enCurso, relacion);
@@ -255,10 +257,17 @@
     ultimo = { clave: k, contacto, propuestas: base, nombre, conv, relacion };
     pintarPropuestas(base);
     // Después, si el ordenador tiene la IA de Chrome, la mejora (la autocandidatura por correo va tal cual).
-    if (estadoIA !== 'available' || base.fija) return;
+    abortIA?.abort();
+    // Las respuestas cortas («¡Disfruta!», «Jajaja», «Gracias») salen al momento, sin esperar a la IA.
+    if (estadoIA !== 'available' || base.fija || base.rapida) return;
     const turno = ++turnoIA;
+    // Si ya se pidió a la IA para esta conversación y este tipo de persona, se reutiliza.
+    const kIA = conv + '|' + relacion;
+    if (cacheIA.has(kIA)) { ultimo = { ...cacheIA.get(kIA) }; pintarPropuestas(ultimo.propuestas); return; }
+    const control = abortIA = new AbortController();
     $('iaTxt').textContent = 'La IA de Chrome está redactando otras propuestas…';
-    const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, relacion === 'companero' ? utiles.filter(f => f.o === 'carpeta') : utiles, canal, relacion));
+    const v = await pedirIA(peticionIA(contacto, mensajes, estilo, ficha, user?.name, relacion === 'companero' ? utiles.filter(f => f.o === 'carpeta') : utiles, canal, relacion), control.signal);
+    if (control.signal.aborted) return;
     pintarIA(estadoIA);
     if (turno !== turnoIA || ultimo?.conv !== conv) return; // ya se cambió de conversación
     const lista = (Array.isArray(v?.respuestas) ? v.respuestas : []).filter(x => x?.texto).slice(0, 3)
@@ -269,9 +278,12 @@
     const respuestas = propia ? [...lista.slice(0, 2), propia] : [...lista, ...base.respuestas].slice(0, 3);
     const datos = relacion === 'companero' ? [] : (Array.isArray(v.datos) ? v.datos : []).filter(d => d?.campo && d?.valor && /^(disponib|ciudad|talla|veh[ií]culo|documento)/i.test(d.campo)).slice(0, 6).map(d => ({ campo: String(d.campo).slice(0, 30), valor: String(d.valor).slice(0, 60) }));
     ultimo = { clave: k, contacto, nombre, conv, relacion, propuestas: { tipo: base.tipo, clave: base.clave, resumen: '', respuestas, ia: true, datos: datos.length ? datos : base.datos } };
+    cacheIA.set(kIA, ultimo);
+    if (cacheIA.size > 40) cacheIA.delete(cacheIA.keys().next().value);
     pintarPropuestas(ultimo.propuestas);
   }
-  let turnoIA = 0;
+  let turnoIA = 0, abortIA = null;
+  const cacheIA = new Map();
 
   // ---------- carpetas de respuestas (propias y compartidas) ----------
   const cEstado = { abiertas: new Set(), editando: null, compartiendo: null, pegando: null, borrando: null, items: [] };
@@ -282,16 +294,16 @@
     error: 'No he podido conectar con el servidor del equipo: se guardan aquí y se suben después.',
     local: ''
   };
-  const paraSel = (v = 'todos') => `<select id="crPara" style="width:auto">${Object.entries(C.PARA).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${k === 'todos' ? 'Para todos' : 'Para ' + n.toLowerCase()}</option>`).join('')}</select>`;
+  const conNegritas = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
   function formRespuesta(cid, r = {}) {
     return `<div class="box" style="margin-top:6px"><input type="text" id="crTitulo" maxlength="80" placeholder="Título (ej.: Cómo descargar la nómina)" value="${esc(r.titulo || '')}">
      <textarea id="crTexto" maxlength="2000" style="margin-top:6px;min-height:90px" placeholder="¡Hola, {nombre}! …">${esc(r.texto || '')}</textarea>
-     <div class="row" style="margin-top:6px">${paraSel(r.para)}<button class="btn pr" data-c-guardar-r="${cid}" data-rid="${esc(r.id || '')}">Guardar</button><button class="btn" data-c-cancelar="1">Cancelar</button></div>
-     <p class="n" style="margin-top:4px">Escribe {nombre} donde quieras que vaya el nombre de la persona.</p></div>`;
+     <div class="row" style="margin-top:6px"><button class="btn pr" data-c-guardar-r="${cid}" data-rid="${esc(r.id || '')}">Guardar</button><button class="btn" data-c-cancelar="1">Cancelar</button><button class="btn mini" data-c-negrita="1" title="Selecciona un trozo del texto y pulsa"><b>Negrita</b></button></div>
+     <p class="n" style="margin-top:4px">Los saltos de línea se respetan. Para negrita, selecciona el texto y pulsa «Negrita». El nombre se pone solo después de «Hola» o «Buenos días» (o donde escribas {nombre}).</p></div>`;
   }
   function fichaRespuesta(r, c, idx) {
-    return `<div class="cr"><div class="lab">${esc(r.titulo || 'Sin título')} <span class="chip off">${esc(r.para && r.para !== 'todos' ? C.PARA[r.para] : 'Todos')}</span></div><p>${esc(rellenar(r.texto).slice(0, 500))}${r.texto.length > 500 ? '…' : ''}</p>
-     <div class="row"><button class="btn pr mini" data-c-usar="${idx}">Usar esta</button><button class="btn mini" data-c-copiar="${idx}">Copiar</button>${c.mia ? `<button class="btn mini" data-c-editar="${c.id}" data-rid="${esc(r.id)}">Editar</button><button class="btn mini" data-c-borrar-r="${c.id}" data-rid="${esc(r.id)}" aria-label="Borrar respuesta">Borrar</button>` : ''}</div>
+    return `<div class="cr"><div class="lab">${esc(r.titulo || 'Sin título')}</div><p>${conNegritas(rellenar(r.texto).slice(0, 500))}${r.texto.length > 500 ? '…' : ''}</p>
+     <div class="row"><button class="btn pr mini" data-c-usar="${idx}">Usar esta</button>${c.mia ? `<button class="btn mini" data-c-editar="${c.id}" data-rid="${esc(r.id)}">Editar</button><button class="btn mini" data-c-borrar-r="${c.id}" data-rid="${esc(r.id)}" aria-label="Borrar respuesta">Borrar</button>` : ''}</div>
      ${cEstado.editando?.cid === c.id && cEstado.editando.rid === r.id ? formRespuesta(c.id, r) : ''}</div>`;
   }
   async function pintarCarpetas() {
@@ -304,30 +316,30 @@
     const total = todas.reduce((a, c) => a + (c.respuestas || []).length, 0);
     cEstado.items = [];
     const lista = [];
-    if (q.trim()) {
-      const qq = q.trim().toLowerCase();
-      const fr = carpetasEnFrases(todas);
-      const hits = relevantes(q, { _c: fr }, canal || 'whatsapp', [], 12).concat(fr.filter(f => (f.titulo + ' ' + f.carpeta + ' ' + f.t).toLowerCase().includes(qq))).filter((f, i, a) => a.indexOf(f) === i).slice(0, 12);
-      lista.push(hits.length ? hits.map(f => { cEstado.items.push(f.t); return `<div class="cr"><div class="lab">${esc(f.carpeta)}${f.titulo ? ' · ' + esc(f.titulo) : ''}</div><p>${esc(rellenar(f.t).slice(0, 500))}</p><div class="row"><button class="btn pr mini" data-c-usar="${cEstado.items.length - 1}">Usar esta</button><button class="btn mini" data-c-copiar="${cEstado.items.length - 1}">Copiar</button></div></div>`; }).join('') : '<p class="n">No encuentro nada con eso en tus carpetas.</p>');
-    } else {
-      for (const c of todas) {
+    // El buscador busca carpetas por su nombre (sin importar tildes ni mayúsculas).
+    const sinTildes = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const visibles = q.trim() ? todas.filter(c => sinTildes(c.nombre).includes(sinTildes(q.trim()))) : todas;
+    if (q.trim() && !visibles.length) lista.push('<p class="n">No hay ninguna carpeta con ese nombre.</p>');
+    {
+      for (const c of visibles) {
         const resps = c.respuestas || [];
         const compartida = c.mia ? (c.todo_equipo ? 'Todo el equipo' : c.compartida_con?.length ? `Compartida con ${c.compartida_con.length}` : '') : `De ${esc(String(c.autor || 'un compañero').split('@')[0])}`;
-        lista.push(`<details class="cf" data-cid="${c.id}" ${cEstado.abiertas.has(c.id) ? 'open' : ''}><summary><b>${esc(c.nombre)}</b> · ${resps.length} ${resps.length === 1 ? 'respuesta' : 'respuestas'}${compartida ? ` <span class="chip${c.mia ? ' v' : ''}">${compartida}</span>` : ''}</summary><div style="margin-top:4px">
+        lista.push(`<details class="cf" data-cid="${c.id}" ${cEstado.abiertas.has(c.id) || (q.trim() && visibles.length === 1) ? 'open' : ''}><summary><b>${esc(c.nombre)}</b> · ${resps.length} ${resps.length === 1 ? 'respuesta' : 'respuestas'}${compartida ? ` <span class="chip${c.mia ? ' v' : ''}">${compartida}</span>` : ''}</summary><div style="margin-top:4px">
          ${resps.map(r => { cEstado.items.push(r.texto); return fichaRespuesta(r, c, cEstado.items.length - 1); }).join('') || '<p class="n">Carpeta vacía.</p>'}
          ${c.mia ? `${cEstado.editando?.cid === c.id && !cEstado.editando.rid ? formRespuesta(c.id) : ''}
-         ${cEstado.pegando === c.id ? `<div class="box" style="margin-top:6px"><p class="n" style="margin-bottom:4px">Pega varias respuestas de golpe (por ejemplo, del documento del equipo). Un título en MAYÚSCULAS o terminado en «:» y su texto debajo; o un bloque por respuesta separado por una línea en blanco.</p><textarea id="cPegarTxt" maxlength="40000" style="min-height:110px"></textarea><div class="row" style="margin-top:6px">${paraSel()}<button class="btn pr" data-c-pegar-ok="${c.id}">Añadir</button><button class="btn" data-c-cancelar="1">Cancelar</button></div></div>` : ''}
+         ${cEstado.pegando === c.id ? `<div class="box" style="margin-top:6px"><p class="n" style="margin-bottom:4px">Pega varias respuestas de golpe (por ejemplo, del documento del equipo). Un título en MAYÚSCULAS o terminado en «:» y su texto debajo; o un bloque por respuesta separado por una línea en blanco.</p><textarea id="cPegarTxt" maxlength="40000" style="min-height:110px"></textarea><div class="row" style="margin-top:6px"><button class="btn pr" data-c-pegar-ok="${c.id}">Añadir</button><button class="btn" data-c-cancelar="1">Cancelar</button></div></div>` : ''}
          ${cEstado.compartiendo === c.id ? `<div class="box" style="margin-top:6px"><label class="n" style="display:block">Correos de los compañeros (separados por comas)<textarea id="cCorreos" maxlength="4000" placeholder="nombre@workout-events.com, otra@workout-events.com">${esc((c.compartida_con || []).join(', '))}</textarea></label>
            <label class="n" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="cTodos" ${c.todo_equipo ? 'checked' : ''}> Compartir con todo el equipo</label>
            <p class="n" style="margin-top:4px">Ellos la ven y usan sus respuestas; cambiarla solo puedes tú.</p>
            <div class="row" style="margin-top:6px"><button class="btn pr" data-c-compartir-ok="${c.id}">Guardar</button><button class="btn" data-c-cancelar="1">Cancelar</button></div></div>` : ''}
-         <div class="row" style="margin-top:6px"><button class="btn mini" data-c-nueva-r="${c.id}">+ Respuesta</button><button class="btn mini" data-c-pegar="${c.id}">Pegar varias</button><button class="btn mini" data-c-compartir="${c.id}">Compartir</button><button class="btn mini" data-c-renombrar="${c.id}">Renombrar</button><button class="btn mini" data-c-borrar="${c.id}">${cEstado.borrando === c.id ? '¿Seguro? Pulsa otra vez' : 'Borrar carpeta'}</button></div>` : ''}
+         <div class="row" style="margin-top:6px"><button class="btn mini" data-c-nueva-r="${c.id}">+ Respuesta</button></div>
+         <details class="mas" style="margin-top:6px" ${[cEstado.pegando, cEstado.compartiendo, cEstado.borrando].includes(c.id) ? 'open' : ''}><summary>Más opciones de la carpeta</summary><div class="row" style="margin-top:6px"><button class="btn mini" data-c-compartir="${c.id}">Compartir</button><button class="btn mini" data-c-pegar="${c.id}">Pegar varias</button><button class="btn mini" data-c-renombrar="${c.id}">Renombrar</button><button class="btn mini" data-c-borrar="${c.id}">${cEstado.borrando === c.id ? '¿Seguro? Pulsa otra vez' : 'Borrar carpeta'}</button></div></details>` : ''}
         </div></details>`);
       }
-      if (!todas.length) lista.push('<p class="n">Aún no tienes carpetas. Crea una (por ejemplo «Nóminas» o «Bienvenida») y guarda ahí tus respuestas base, todas las que quieras. También puedes guardar cualquier propuesta con «A carpeta».</p>');
+      if (!todas.length && !q.trim()) lista.push('<p class="n">Aún no tienes carpetas. Crea una (por ejemplo «Nóminas» o «Bienvenida») y guarda ahí tus respuestas base, todas las que quieras. </p>');
     }
     caja.innerHTML = `<details id="carpDet" ${abierto ? 'open' : ''}><summary><b>Carpetas de respuestas</b> · ${todas.length} ${todas.length === 1 ? 'carpeta' : 'carpetas'}, ${total} respuestas</summary><div class="box" style="margin-top:6px">
-      <input type="text" id="cQ" value="${esc(q)}" placeholder="Buscar en tus carpetas: nómina, evento, app…">
+      <input type="text" id="cQ" value="${esc(q)}" placeholder="Buscar carpeta por nombre…">
       <div style="margin-top:4px">${lista.join('')}</div>
       <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="cNueva" maxlength="80" placeholder="Nombre de una carpeta nueva"><button class="btn" id="cCrear">Crear</button></div>
       ${TEXTOS_SYNC[d.estado] ? `<p class="n" style="margin-top:6px">${TEXTOS_SYNC[d.estado]}</p>` : ''}</div></details>`;
@@ -351,12 +363,18 @@
       const c = await C.crear(n); cEstado.abiertas.add(c.id); cEstado.editando = { cid: c.id, rid: '' };
       aviso('Carpeta creada: añade tus respuestas'); pintarCarpetas(); return true;
     }
-    if (ds.cUsar != null || ds.cCopiar != null) { const x = cEstado.items[+(ds.cUsar ?? ds.cCopiar)]; if (x) await entregar(x, ds.cUsar != null); return true; }
+    if (ds.cUsar != null) { const x = cEstado.items[+ds.cUsar]; if (x) await entregar(x, true); return true; }
+    if (ds.cNegrita) {
+      const a = $('crTexto'), i = a.selectionStart, f = a.selectionEnd;
+      if (i === f) return aviso('Selecciona primero el trozo que quieras en negrita'), true;
+      a.value = a.value.slice(0, i) + '**' + a.value.slice(i, f) + '**' + a.value.slice(f);
+      a.focus(); a.setSelectionRange(i, f + 4); return true;
+    }
     if (ds.cCancelar) { cEstado.editando = cEstado.compartiendo = cEstado.pegando = null; pintarCarpetas(); return true; }
     if (ds.cNuevaR) { cEstado.editando = { cid: ds.cNuevaR, rid: '' }; cEstado.pegando = cEstado.compartiendo = null; pintarCarpetas(); return true; }
     if (ds.cEditar) { cEstado.editando = { cid: ds.cEditar, rid: ds.rid }; pintarCarpetas(); return true; }
     if (ds.cGuardarR) {
-      const r = await C.guardarRespuesta(ds.cGuardarR, { id: ds.rid || undefined, titulo: $('crTitulo').value, texto: $('crTexto').value, para: $('crPara').value });
+      const r = await C.guardarRespuesta(ds.cGuardarR, { id: ds.rid || undefined, titulo: $('crTitulo').value, texto: $('crTexto').value, para: 'todos' });
       if (!r) return aviso('Escribe el texto de la respuesta'), true;
       cEstado.editando = null; aviso('Guardada en la carpeta'); pintarCarpetas(); return true;
     }
@@ -364,7 +382,7 @@
     if (ds.cPegar) { cEstado.pegando = ds.cPegar; cEstado.editando = cEstado.compartiendo = null; pintarCarpetas(); return true; }
     if (ds.cPegarOk) {
       const secciones = seccionesDoc($('cPegarTxt').value);
-      const para = $('crPara').value;
+      const para = 'todos';
       for (const x of secciones) await C.guardarRespuesta(ds.cPegarOk, { titulo: x.titulo ? x.titulo.toLowerCase().replace(/^./, l => l.toUpperCase()) : '', texto: x.t, para });
       cEstado.pegando = null; aviso(secciones.length ? `Añadidas ${secciones.length} respuestas` : 'No he encontrado respuestas en ese texto'); pintarCarpetas(); return true;
     }
@@ -388,24 +406,6 @@
       if (cEstado.borrando !== ds.cBorrar) { cEstado.borrando = ds.cBorrar; pintarCarpetas(); return true; }
       cEstado.borrando = null; await C.borrar(ds.cBorrar); aviso('Carpeta borrada'); pintarCarpetas(); return true;
     }
-    // Guardar una propuesta en una carpeta.
-    if (ds.guardar != null) {
-      const sg = t.closest('.sg');
-      if (sg.querySelector('.gsel')) return true;
-      const mias = (await C.todas()).filter(c => c.mia);
-      sg.insertAdjacentHTML('beforeend', `<div class="row gsel" style="margin-top:6px;flex-wrap:nowrap"><select id="gSel">${mias.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}<option value="">Carpeta nueva…</option></select><button class="btn pr mini" data-guardar-ok="${ds.guardar}">Guardar</button></div>`);
-      return true;
-    }
-    if (ds.guardarOk != null) {
-      const x = ultimo?.propuestas?.respuestas?.[+ds.guardarOk];
-      if (!x) return true;
-      let cid = $('gSel').value;
-      if (!cid) cid = (await C.crear('Mis respuestas')).id;
-      // Se guarda con {nombre} en vez del nombre de esta persona, para que sirva para cualquiera.
-      const texto = ultimo.nombre ? x.texto.replace(new RegExp(`(^|[^\\p{L}])${ultimo.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'gu'), '$1{nombre}') : x.texto;
-      await C.guardarRespuesta(cid, { titulo: x.etiqueta && !/^Propuesta \d|^Carpeta/.test(x.etiqueta) ? x.etiqueta : '', texto, para: ultimo.relacion || 'todos' });
-      t.closest('.gsel').remove(); aviso('Guardada en la carpeta'); pintarCarpetas(); return true;
-    }
     return false;
   }
 
@@ -423,8 +423,10 @@
     if (t.dataset.rel && lectura) {
       const rels = await leer(K_REL, {});
       rels[claveRel(lectura.contacto)] = t.dataset.rel;
-      await guardar(K_REL, rels);
-      return proponer(false);
+      pintarRelacion(t.dataset.rel);
+      guardar(K_REL, rels);
+      // Al instante: se usa la conversación ya leída y se corta la IA que estuviera redactando para la otra opción.
+      return proponer(true);
     }
     if (t.id === 'iaActivar') { try { pintarIA('downloading'); const s = await crearIA(); s.destroy(); pintarIA('available'); } catch (_) { await comprobarIA(); } return; }
     if (t.id === 'diag') { const d = await hablar({ ria: 'diagnostico' }); aviso(d?.texto && await copiar(d.texto) ? 'Diagnóstico copiado: pégalo en el chat con Claude' : 'No se pudo copiar'); return; }

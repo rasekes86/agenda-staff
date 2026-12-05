@@ -30,15 +30,18 @@ assert.equal(N.clasificar('lo siento, no voy a poder ir el domingo, estoy con fi
 const auto = N.plantillas('Os adjunto mi CV', 'Iker', N.estiloVacio(), {}, {}, '', 'gmail');
 assert.ok(auto.fija && /, Iker\.\n\nMuchas gracias por tu interés en formar parte de Workout Events/.test(auto.respuestas[0].texto) && /Un saludo y gracias,$/.test(auto.respuestas[0].texto));
 assert.ok(/<b>Consulta nuestro Portal de Empleo:<\/b>/.test(N.aHTML(auto.respuestas[0].texto)) && /<a href="https:\/\/empleo\.workout-group\.com">/.test(N.aHTML(auto.respuestas[0].texto)));
-// Carpetas: se proponen según para quién es cada respuesta, en cualquier web.
+// Carpetas: se proponen cuando encajan con lo que han escrito, con cualquier persona y en cualquier web.
 const carp = [{ nombre: 'Bajas', respuestas: [{ titulo: 'Baja', texto: 'No pasa nada, {nombre}. Cuídate mucho y me dices para el próximo', para: 'trabajador' }, { titulo: 'Turnos', texto: 'Vale, te quito el turno del sábado y aviso al coordinador', para: 'companero' }] }];
 const frC = { _carpetas: N.carpetasEnFrases(carp) };
 const pt = (txt, canal, rel, dichos = []) => N.plantillas(txt, 'Ana', N.estiloVacio(), {}, frC, dichos, canal, '', false, rel).respuestas;
 assert.ok(pt('no puedo ir, estoy malo', 'chatwoot', 'trabajador').some(r => /No pasa nada, Ana/.test(r.texto) && /Carpeta «Bajas»/.test(r.etiqueta)), 'la carpeta se usa con trabajadores');
 assert.ok(pt('no puedo ir el sábado, estoy malo', 'whatsapp', 'trabajador').some(r => /No pasa nada/.test(r.texto)), 'también en WhatsApp');
-assert.ok(!pt('no puedo ir, estoy malo', 'chatwoot', 'candidato').some(r => /No pasa nada/.test(r.texto)), 'no a quien no va dirigida');
+assert.ok(pt('no puedo ir, estoy malo', 'chatwoot', 'candidato').some(r => /No pasa nada/.test(r.texto)), 'sin distinguir para quién');
 assert.ok(pt('oye, quítale el turno del sábado a Luis', 'whatsapp', 'companero').some(r => /aviso al coordinador/.test(r.texto)), 'compañeros: sus respuestas de carpeta');
 assert.ok(!pt('no puedo ir, estoy malo', 'chatwoot', 'trabajador', ['No pasa nada, {nombre}. Cuídate mucho y me dices para el próximo']).some(r => /No pasa nada/.test(r.texto)), 'no repite lo ya escrito');
+assert.equal(N.primero('FERNANDEZ AMATOS, ALBA'), 'Alba', 'nombres guardados como APELLIDOS, NOMBRE');
+assert.equal(N.rellenarNombre('¡Hola! Las nóminas están en la app', 'Alba'), '¡Hola, Alba! Las nóminas están en la app', 'nombre tras el saludo');
+assert.equal(N.rellenarNombre('Buenos días.\n\nGracias', 'Alba'), 'Buenos días, Alba.\n\nGracias');
 // Aprende cómo escribe a cada tipo de persona.
 const perfil = {};
 assert.equal(N.aprenderPerfil(perfil, 'companero', ['jajaja vale 😂', 'ok guapa 😘', 'listo 👍', 'dale 🙌', 'sí sí 😊', 'jajaja vale 😂']), 5, 'no cuenta dos veces el mismo mensaje');
@@ -58,6 +61,8 @@ const BASE = `<meta charset="utf-8"><style>body{font-family:sans-serif;margin:0;
 const SEND = `<script>
 document.getElementById('send').onclick=()=>{const b=document.getElementById('box');const t=b.innerText.trim();if(!t)return;
  const d=document.createElement('div');d.className='sent';d.textContent=t;document.body.appendChild(d);b.innerHTML='';};
+// Como el editor de WhatsApp y Chatwoot: lo pegado entra con sus saltos de línea.
+if(location.host!=='mail.google.com')document.getElementById('box').addEventListener('paste',e=>{e.preventDefault();window.__pegado=e.clipboardData.getData('text/plain');document.getElementById('box').textContent=window.__pegado;});
 </script>`;
 const PAGES = {
   'https://web.whatsapp.com/': `${BASE}<div id="main"><header><span title="Lucía Martín">Lucía Martín</span></header>
@@ -166,12 +171,11 @@ async function probar(conIA) {
       assert.ok(/Tranquila Andrés, recupérate que lo primero es la salud/.test(res), 'reutiliza la respuesta real del equipo de otro chat: ' + res);
       assert.ok(/No pasa nada, Andrés/.test(res) && /Carpeta «Bajas»/.test(res) && !/\/\/\/|1 A \//.test(res), 'usa la carpeta (sin barras ni trozos sueltos): ' + res);
       await panel.fill('#cQ', 'nómina');
-      await panel.waitForFunction(() => /Mis nóminas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 });
+      await panel.waitForFunction(() => /No hay ninguna carpeta/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 });
+      await panel.fill('#cQ', 'BAJ');
+      await panel.waitForFunction(() => /Bajas · 2 respuestas[\s\S]*Mis nóminas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 });
       await panel.fill('#cQ', '');
-      // Guardar una propuesta en una carpeta.
-      await panel.click('[data-guardar="1"]');
-      await panel.click('[data-guardar-ok="1"]');
-      await panel.waitForFunction(() => /Bajas<\/b> · 3 respuestas|Bajas · 3 respuestas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 }).catch(() => {});
+      assert.equal(await panel.locator('#res [data-copiar], #res [data-guardar]').count(), 0, 'propuestas solo con «Usar esta»');
     }
     if (!conIA && url.endsWith('/conversations/2')) {
       assert.ok(!/Tranquila Marta|A ti guapa/.test(res), 'no propone lo que ya está escrito en el chat: ' + res);
@@ -182,12 +186,14 @@ async function probar(conIA) {
       await panel.click('#cCrear');
       await panel.fill('#crTitulo', 'Baja');
       await panel.fill('#crTexto', 'No pasa nada, {nombre}. Cuídate mucho y cuando estés mejor me dices para el próximo 💪');
-      await panel.selectOption('#crPara', 'trabajador');
       await panel.click('[data-c-guardar-r]');
+      assert.equal(await panel.locator('#crPara, [data-c-copiar]').count(), 0, 'carpetas sin «para quién» ni «Copiar»');
+      await panel.click('details.mas summary');
       await panel.click('[data-c-pegar]');
       await panel.fill('#cPegarTxt', '1 A / 2 A / 3 B / 4 A\n------------------\n\nNÓMINAS\nHola {nombre}! Las nóminas las descargas desde la app, en Mis nóminas.');
       await panel.click('[data-c-pegar-ok]');
       await panel.waitForFunction(() => /Bajas · 2 respuestas/.test(document.querySelector('#respuestasIA .ria-cuerpo').shadowRoot.getElementById('carpetas').innerText), null, { timeout: 3000 });
+      if (!(await panel.isVisible('[data-c-compartir]'))) await panel.click('details.mas summary');
       await panel.click('[data-c-compartir]');
       await panel.fill('#cCorreos', 'Lucia@Workout-Events.com, no-es-correo, pablo@workout-events.com');
       await panel.click('[data-c-compartir-ok]');
@@ -201,6 +207,7 @@ async function probar(conIA) {
     }
     await panel.click('[data-usar="0"]');
     await p.waitForFunction(() => document.getElementById('box').innerText.length > 10, null, { timeout: 5000 });
+    if (!url.includes('mail.google')) assert.ok(await p.evaluate(() => typeof window.__pegado === 'string' && (!window.__pegado.includes('\n') || document.getElementById('box').innerText.includes('\n'))), url + ': se escribe pegando, con los saltos de línea');
     if (autocand) {
       const html = await p.locator('#box').innerHTML();
       assert.ok(/<b>Consulta nuestro Portal de Empleo:<\/b>/.test(html) && /<a href="https:\/\/play\.google\.com/.test(html) && /<li>/.test(html), 'formato del correo en Gmail: ' + html.slice(0, 300));
@@ -234,7 +241,7 @@ async function probar(conIA) {
     const cs = (await sw.evaluate(() => chrome.storage.local.get('respuestasIA.carpetas')))['respuestasIA.carpetas'];
     const bajas = cs.mias.find(c => c.nombre === 'Bajas');
     assert.deepEqual(bajas.compartida_con, ['lucia@workout-events.com', 'pablo@workout-events.com'], 'comparte por correo (en minúsculas, sin basura)');
-    assert.ok(bajas.respuestas.length >= 3 && bajas.respuestas.some(r => /\{nombre\}/.test(r.texto) && r.para === 'trabajador' && !/Andrés/.test(r.texto) && r.texto !== bajas.respuestas[0].texto), 'guarda una propuesta en la carpeta con {nombre}: ' + JSON.stringify(bajas.respuestas));
+    assert.equal(bajas.respuestas.length, 2, 'dos respuestas: ' + JSON.stringify(bajas.respuestas));
     assert.ok(!bajas.respuestas.some(r => /1 A \//.test(r.texto)), 'al pegar descarta trozos sin frases');
     assert.equal(cs.estado, 'sin-sesion');
   }

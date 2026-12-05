@@ -10,7 +10,15 @@
   // ---------- utilidades ----------
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const limpio = s => String(s ?? '').replace(/‎|‏/g, '').replace(/[ \t]+\n/g, '\n').trim();
-  const primero = n => { const p = String(n || '').trim().split(/\s+/)[0] || ''; return /^[+\d(]/.test(p) ? '' : p; };
+  // Nombre de pila. Muchos contactos se guardan como «APELLIDOS, NOMBRE»: entonces va lo de después de la coma.
+  // Si está todo en mayúsculas, se escribe normal («ALBA» → «Alba»).
+  const primero = n => {
+    let s = String(n || '').trim();
+    if (/^[^,]+,\s*\S/.test(s)) s = s.split(',').slice(1).join(' ').trim();
+    const p = s.split(/\s+/)[0] || '';
+    if (/^[+\d(]/.test(p)) return '';
+    return p.length > 1 && p === p.toUpperCase() ? p[0] + p.slice(1).toLowerCase() : p;
+  };
   const emojiRe = /\p{Extended_Pictographic}/u;
   const tapar = s => String(s)
     .replace(/\b[XYZ]\d{7}[A-Z]\b/gi, '[NIE]').replace(/\b\d{8}[A-Z]\b/gi, '[DNI]')
@@ -181,10 +189,10 @@
     if (t.length < 8 || t.length > 700) return '';
     if (/\[(dni|nie|iban|correo|tel)/i.test(t)) return '';
     if (!conEnlaces && /https?:\/\//.test(t)) return '';
-    const partes = String(nombreCompleto || '').split(/\s+/).filter(x => x.length > 2 && !/[\d+@]/.test(x));
+    const partes = String(nombreCompleto || '').split(/[\s,]+/).filter(x => x.length > 2 && !/[\d+@]/.test(x));
     const escRe = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (partes.length) t = t.replace(new RegExp(partes.map(escRe).join('\\s+'), 'gi'), '{nombre}');
-    if (partes[0]) t = t.replace(new RegExp(`(^|[^\\p{L}])${escRe(partes[0])}(?![\\p{L}])`, 'giu'), '$1{nombre}');
+    for (const x of new Set([partes[0], primero(nombreCompleto)].filter(Boolean))) t = t.replace(new RegExp(`(^|[^\\p{L}])${escRe(x)}(?![\\p{L}])`, 'giu'), '$1{nombre}');
     return t;
   }
   function sumarFrase(frases, tipo, texto, peso = 1, meta = {}) {
@@ -352,8 +360,12 @@
   }
 
   const EMPIEZA_SALUDO = /^\s*(¡?\s*hola|buen[oa]s|hey|ey|holi)/i;
+  // Pone el nombre: donde diga {nombre} y, si no lo dice, justo después del saludo
+  // («¡Hola! Te cuento…» → «¡Hola, Alba! Te cuento…»; «Buenos días.» → «Buenos días, Alba.»).
   function rellenarNombre(t, n) {
-    return n ? t.replace(/\{nombre\}/g, n) : t.replace(/,?\s*\{nombre\}/g, '').replace(/^¡\s*!/, '').trim();
+    if (!n) return t.replace(/,?\s*\{nombre\}/g, '').replace(/^¡\s*!/, '').trim();
+    if (t.includes('{nombre}')) return t.replace(/\{nombre\}/g, n);
+    return t.replace(/^(\s*¡?\s*(?:[Hh]ola+|[Hh]oli|[Bb]uen[oa]s(?:\s+(?:[Dd][ií]as|[Tt]ardes|[Nn]oches))?|[Hh]ey|HOLA|BUENOS D[IÍ]AS|BUENAS TARDES|BUENAS))(?=\s*[!.:\n]|\s*$)/u, `$1, ${n}`);
   }
 
   // Barajado estable: el mismo chat da el mismo orden, otro chat da otro.
@@ -376,11 +388,13 @@
   };
   // Respuestas entre compañeros: cortas y de confianza, según lo que se dice.
   function respuestasCompanero(texto, semilla = '') {
-    const t = String(texto).toLowerCase();
+    const t = String(texto).toLowerCase().replace(/(\p{L})-(?=\p{L})/gu, '$1'); // «TRAN-QUI-LA» = tranquila
     const op = [];
     if (/ja(ja)+|ji(ji)+|😂|🤣|xd\b/.test(t)) op.push(['Risa', 'Jajajaja 😂'], ['Broma', 'Jajaja qué arte 🤣']);
     if (/gracias|graci/.test(t)) op.push(['De nada', '¡A ti! 😊'], ['Nada', '¡Nada! Para eso estamos']);
     if (/finde|fin de semana|puente|vacacion|disfrut|descans/.test(t)) op.push(['Finde', '¡Igualmente! Disfrutad mucho 🥳'], ['Descanso', '¡Gracias! A descansar, que nos lo hemos ganado']);
+    if (/tranquil|relaj/.test(t)) op.push(['Tranquila', '¡Gracias! Así da gusto 😊'], ['Calma', 'Jajaja sí, ya más tranquila 😌']);
+    if (/felicidad|enhorabuena|feliz/.test(t)) op.push(['Gracias', '¡Muchas gracias! 🥰'], ['Igualmente', '¡Gracias, igualmente!']);
     if (/suerte|[aá]nimo/.test(t)) op.push(['Gracias', '¡Gracias! A ver qué tal se da 💪'], ['Ánimo', 'Gracias guapa, ya os cuento']);
     if (/\?|¿/.test(t)) op.push(['Lo miro', 'Lo miro ahora y te digo'], ['Confirmo', 'Déjame que lo confirme y te digo algo'], ['Respuesta', 'Sí, en un rato te lo paso']);
     if (/pongo|puesto|subid|mandad|enviad|hecho|listo|ok\b|perfecto|vale\b/.test(t)) op.push(['Ok', '¡Perfecto, gracias!'], ['Genial', 'Genial, mil gracias 🙌']);
@@ -390,20 +404,23 @@
     const elegidas = barajar(op, semilla).concat(generales).filter(([, x]) => !vistas.has(x) && vistas.add(x)).slice(0, 3);
     return { tipo: 'Compañero', clave: 'companero', resumen: '', datos: [], respuestas: elegidas.map(([etiqueta, texto]) => ({ etiqueta, texto })) };
   }
-  // Qué frases guardadas se proponen: las de las carpetas según para quién son; las pegadas siempre;
+  // Qué frases guardadas se proponen: las de las carpetas siempre (si encajan con lo que han escrito); las pegadas siempre;
   // las enviadas o leídas, solo en la misma web, y las leídas cuando se repiten o son una respuesta completa.
   // Lo que se escribió a un compañero no se propone a un candidato, ni al revés.
   const mismoLado = (a, b) => !a || !b || (a === 'companero') === (b === 'companero');
-  const fraseUtil = (f, canal, relacion) => f.o === 'carpeta' ? (!relacion || !f.para || f.para === 'todos' || f.para === relacion)
+  const fraseUtil = (f, canal, relacion) => f.o === 'carpeta' ? true
     : (f.o === 'importada' || (f.c === canal && (f.o === 'enviada' || f.n >= 2 || f.t.length >= 40))) && mismoLado(f.r, relacion);
   function plantillas(texto, nombre, estilo, ficha = {}, frases = {}, yaDicho = '', CANAL = 'whatsapp', semilla = '', enCurso = false, relacion = 'candidato') {
     const dichos = (Array.isArray(yaDicho) ? yaDicho : [yaDicho]).map(normal).filter(Boolean);
     const repetida = t => { const k = normal(t); return dichos.some(d => d === k || (d.length > 15 && k.length > 15 && (d.includes(k) || k.includes(d)))); };
     const etiquetaDe = f => f.o === 'carpeta' ? `Carpeta «${f.carpeta}»${f.titulo ? ' · ' + f.titulo : ''}` : f.r ? 'Como sueles responder' : 'Como soléis responder';
-    if (relacion === 'companero') {
+    // Mensajes de ánimo, risas o despedidas («¡Disfruta!», «Tranquila», «Jajaja»): respuesta cercana y corta, sea quien sea.
+    const SOCIAL = /ja(ja)+|ji(ji)+|😂|🤣|disfrut|tranquil|relaj|finde|fin de semana|vacacion|descans|suerte|[aá]nimo|felicidad|enhorabuena|feliz/i;
+    const social = relacion !== 'companero' && ['general', 'cierre'].includes(clasificar(String(texto).toLowerCase())) && SOCIAL.test(String(texto).replace(/(\p{L})-(?=\p{L})/gu, '$1')) && String(texto).length < 160;
+    if (relacion === 'companero' || social) {
       const c = respuestasCompanero(texto, semilla);
       const suyas = relevantes(texto, frases, CANAL, dichos, 2, relacion).map(f => ({ etiqueta: etiquetaDe(f), propia: true, texto: rellenarNombre(f.t, nombre || '') }));
-      return { ...c, respuestas: [...suyas, ...c.respuestas].slice(0, 3), propias: suyas.length };
+      return { ...c, ...(social ? { tipo: 'Respuesta corta', clave: 'cierre', rapida: true } : {}), respuestas: [...suyas, ...c.respuestas].slice(0, 3), propias: suyas.length };
     }
     const tipo = clasificar(texto.toLowerCase());
     if (CANAL === 'gmail' && tipo === 'autocandidatura') return { tipo: 'Autocandidatura', clave: tipo, resumen: '', datos: detectarDatos(texto), respuestas: correoAutocandidatura(nombre || ''), fija: true };
@@ -494,7 +511,7 @@ Reglas:
   function peticionIA(contacto, mensajes, estilo, ficha, usuario, frasesTipo = [], canal = 'whatsapp', relacion = 'candidato') {
     const yo = usuario || 'la persona del equipo';
     const otro = primero(contacto.nombre) || 'la otra persona';
-    const lineas = mensajes.slice(-25).map(m => (m.rol === 'candidato' ? (m.autor || otro) : yo) + ': ' + tapar(m.texto).slice(0, 400).replace(/\n+/g, ' / '));
+    const lineas = mensajes.slice(-15).map(m => (m.rol === 'candidato' ? (m.autor || otro) : yo) + ': ' + tapar(m.texto).slice(0, 280).replace(/\n+/g, ' / '));
     return [
       `Medio: ${MEDIO[canal] || canal}`,
       `Responde ${yo} a ${contacto.nombre || otro}${contacto.grupo ? ` en el grupo «${contacto.grupo}» (en un grupo hablan varias personas: fíjate en quién dice qué)` : ''}. ${RELACION[relacion] || ''}`,
@@ -511,6 +528,6 @@ Reglas:
     NOMBRES_CANAL, K_ESTILO, K_FICHAS, K_FRASES,
     esc, limpio, primero, tapar, telefono, visible, leer, guardar, claveFicha,
     estiloVacio, aprender, detectarDatos, clasificar, CUERPOS, plantillas, correoAutocandidatura, aHTML, sinMarcas,
-    quienEs, bloqueOtro, prepararFrase, sumarFrase, cosechar, importarTexto, seccionesDoc, carpetasEnFrases, K_PERFIL, NOMBRES_REL, aprenderPerfil, rasgosPerfil, relevantes, barajar, ESQUEMA, SISTEMA, peticionIA
+    quienEs, bloqueOtro, prepararFrase, sumarFrase, cosechar, importarTexto, seccionesDoc, carpetasEnFrases, rellenarNombre, K_PERFIL, NOMBRES_REL, aprenderPerfil, rasgosPerfil, relevantes, barajar, ESQUEMA, SISTEMA, peticionIA
   });
 })();

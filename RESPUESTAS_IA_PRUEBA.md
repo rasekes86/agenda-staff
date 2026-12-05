@@ -36,10 +36,9 @@ En Gmail, si alguien escribe para ofrecerse (manda su CV, «me gustaría trabaja
 ## Carpetas de respuestas
 
 - En «Carpetas de respuestas» cada persona crea las carpetas que quiera (por ejemplo «Nóminas», «Bienvenida», «Eventos Madrid») y guarda dentro todas sus respuestas base, sin límite.
-- Cada respuesta lleva un título, el texto (con `{nombre}` donde va el nombre) y para quién es: todos, compañeros, trabajadores o candidatos.
-- «Pegar varias» mete de golpe muchas respuestas, por ejemplo las del documento del equipo (títulos en MAYÚSCULAS o terminados en «:»).
-- Cualquier propuesta se puede guardar con «A carpeta».
-- Las respuestas de las carpetas salen en las propuestas cuando tienen que ver con lo que ha escrito la otra persona y van dirigidas a ese tipo de persona, en WhatsApp, Gmail y Chatwoot. También hay un buscador.
+- Cada respuesta lleva un título y el texto. Se respetan los saltos de línea y las negritas (botón «Negrita»). El nombre se pone solo después de «Hola» o «Buenos días», o donde se escriba `{nombre}`. Los contactos guardados como «APELLIDOS, NOMBRE» se saludan por el nombre.
+- En «Más opciones de la carpeta»: compartir, renombrar, borrar y «Pegar varias», que mete de golpe muchas respuestas, por ejemplo las del documento del equipo (títulos en MAYÚSCULAS o terminados en «:»).
+- Las respuestas de las carpetas salen en las propuestas cuando tienen que ver con lo que ha escrito la otra persona, en WhatsApp, Gmail y Chatwoot. El buscador busca carpetas por su nombre.
 - **Compartir**: se escribe el correo de los compañeros o se marca «todo el equipo». Ellos la ven y la usan; cambiarla solo puede quien la creó.
 - Para compartir hace falta crear una vez la tabla del archivo `supabase/respuestas_carpetas.sql` en el Supabase de Agenda Staff. Hasta entonces las carpetas funcionan, pero solo en el navegador de cada persona.
 - El documento de Google de Chatwoot ya no se usa: su contenido se puede pegar en una carpeta.
