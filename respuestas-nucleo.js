@@ -12,9 +12,11 @@
   const limpio = s => String(s ?? '').replace(/‎|‏/g, '').replace(/[ \t]+\n/g, '\n').trim();
   // Nombre de pila. Muchos contactos se guardan como «APELLIDOS, NOMBRE»: entonces va lo de después de la coma.
   // Si está todo en mayúsculas, se escribe normal («ALBA» → «Alba»).
-  const primero = n => {
+  // Con trabajadores se guarda primero el apellido también sin coma («FERNANDEZ AMATOS ALBA»): entonces va la última palabra.
+  const primero = (n, apellidoPrimero = false) => {
     let s = String(n || '').trim();
     if (/^[^,]+,\s*\S/.test(s)) s = s.split(',').slice(1).join(' ').trim();
+    else if (apellidoPrimero && /\s/.test(s) && !/^[+\d(]/.test(s)) s = s.split(/\s+/).pop();
     const p = s.split(/\s+/)[0] || '';
     if (/^[+\d(]/.test(p)) return '';
     return p.length > 1 && p === p.toUpperCase() ? p[0] + p.slice(1).toLowerCase() : p;
@@ -362,9 +364,15 @@
   const EMPIEZA_SALUDO = /^\s*(¡?\s*hola|buen[oa]s|hey|ey|holi)/i;
   // Pone el nombre: donde diga {nombre} y, si no lo dice, justo después del saludo
   // («¡Hola! Te cuento…» → «¡Hola, Alba! Te cuento…»; «Buenos días.» → «Buenos días, Alba.»).
+  const SALUDO_CON_NOMBRE = /^(\s*¡?\s*(?:[Hh]ola+|[Hh]oli|[Bb]uen[oa]s(?:\s+(?:[Dd][ií]as|[Tt]ardes|[Nn]oches))?|[Hh]ey))(,?\s+)(\p{Lu}[\p{L}]+)(?=\s*[!.,:\n]|\s*$)/u;
+  const NO_NOMBRE = /^(Buen[oa]s|Qu[eé]|C[oó]mo|Equipo|Muchas|Gracias|Todos|Chic[oa]s|Compis?|Amig[oa]s?)$/;
   function rellenarNombre(t, n) {
+    if (!n && SALUDO_CON_NOMBRE.test(t) && !NO_NOMBRE.test(t.match(SALUDO_CON_NOMBRE)[3])) t = t.replace(SALUDO_CON_NOMBRE, '$1');
     if (!n) return t.replace(/,?\s*\{nombre\}/g, '').replace(/^¡\s*!/, '').trim();
     if (t.includes('{nombre}')) return t.replace(/\{nombre\}/g, n);
+    // Si la plantilla ya trae un nombre tras el saludo («Buenos días, Iker.»), se cambia por el de esta persona.
+    const conNombre = t.match(SALUDO_CON_NOMBRE);
+    if (conNombre && !NO_NOMBRE.test(conNombre[3])) return t.replace(SALUDO_CON_NOMBRE, (m, a, b, c) => n ? a + b + n : a);
     return t.replace(/^(\s*¡?\s*(?:[Hh]ola+|[Hh]oli|[Bb]uen[oa]s(?:\s+(?:[Dd][ií]as|[Tt]ardes|[Nn]oches))?|[Hh]ey|HOLA|BUENOS D[IÍ]AS|BUENAS TARDES|BUENAS))(?=\s*[!.:\n]|\s*$)/u, `$1, ${n}`);
   }
 

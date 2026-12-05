@@ -232,12 +232,12 @@
     const { contacto, mensajes } = lectura;
     const ult = [...mensajes].reverse().find(m => m.rol === 'candidato');
     if (!ult) return pintarPropuestas(null, 'No encuentro ningún mensaje del candidato. Abre la conversación o selecciona su texto y vuelve a pulsar.');
-    const nombre = primero(contacto.nombre);
     const k = claveFicha(contacto);
     // Todo lo guardado se lee a la vez (más rápido que uno detrás de otro).
     await cosechar(mensajes, contacto.nombre, canal);
     const [fichas, estiloG, { user } = {}, frasesG, carpetas, perfil, relacion] = await Promise.all([
       leer(K_FICHAS, {}), leer(K_ESTILO, {}), chrome.storage.local.get('user').catch(() => ({})), leer(K_FRASES, {}), C.todas(), leer(K_PERFIL, {}), relacionDe(contacto, mensajes)]);
+    const nombre = primero(contacto.nombre, relacion === 'trabajador');
     const ficha = fichas[k] || {};
     const estilo = { ...estiloVacio(), ...estiloG };
     const frases = { ...frasesG, _carpetas: carpetasEnFrases(carpetas) };
@@ -353,7 +353,7 @@
       const r = await hablar({ ria: 'escribir', texto, ...quien });
       if (r?.ok) return aviso('Escrito en el cuadro. Revísalo y envíalo tú.');
     }
-    if (await copiar(sinMarcas(texto))) { aviso(escribir && canal ? 'No he podido escribir en el cuadro: lo he copiado, pégalo con Ctrl+V.' : 'Copiado'); if (canal) hablar({ ria: 'vigilar', texto, ...quien }); } else aviso('No se pudo copiar');
+    if (await copiarConFormato(texto)) { aviso(escribir && canal ? 'No he podido escribir en el cuadro: lo he copiado, pégalo con Ctrl+V.' : 'Copiado'); if (canal) hablar({ ria: 'vigilar', texto, ...quien }); } else aviso('No se pudo copiar');
   }
   async function clicCarpetas(t) {
     const ds = t.dataset;
@@ -409,6 +409,21 @@
     return false;
   }
 
+  // Copia con formato: las negritas se pegan en negrita en Gmail y en cualquier editor que acepte formato;
+  // donde solo entra texto (WhatsApp, Chatwoot) van con *asteriscos*, que WhatsApp muestra en negrita.
+  async function copiarConFormato(texto) {
+    const conNegrita = /\*\*(.+?)\*\*/.test(texto);
+    if (!conNegrita) return copiar(texto);
+    const plano = canal === 'gmail' ? sinMarcas(texto) : String(texto).replace(/\*\*(.+?)\*\*/g, '*$1*');
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([N.aHTML(texto)], { type: 'text/html' }), 'text/plain': new Blob([plano], { type: 'text/plain' }) })]);
+      return true;
+    } catch (_) {}
+    // Si el navegador no deja copiar con formato, se copia el HTML a mano.
+    const d = document.createElement('div'); d.contentEditable = 'true'; d.innerHTML = N.aHTML(texto); document.body.appendChild(d);
+    const r = document.createRange(); r.selectNodeContents(d); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    const ok = document.execCommand('copy'); d.remove(); return ok || copiar(plano);
+  }
   async function copiar(texto) {
     try { await navigator.clipboard.writeText(texto); return true; } catch (_) {}
     const t = document.createElement('textarea'); t.value = texto; document.body.appendChild(t); t.select();
@@ -437,11 +452,11 @@
       if (t.dataset.usar != null) {
         const r = await hablar({ ria: 'escribir', texto, ...quien });
         if (r?.ok) return aviso('Escrito en el cuadro. Revísalo y envíalo tú.');
-        await copiar(sinMarcas(texto));
+        await copiarConFormato(texto);
         hablar({ ria: 'vigilar', texto, ...quien });
         return aviso(r?.motivo === 'sin-cuadro' ? `Abre el cuadro de respuesta${canal === 'gmail' ? ' (pulsa Responder)' : ''}. Mientras, lo he copiado.` : 'No he podido escribir en el cuadro: lo he copiado, pégalo con Ctrl+V.');
       }
-      if (await copiar(sinMarcas(texto))) { aviso('Copiado'); hablar({ ria: 'vigilar', texto, ...quien }); } else aviso('No se pudo copiar');
+      if (await copiarConFormato(texto)) { aviso('Copiado'); hablar({ ria: 'vigilar', texto, ...quien }); } else aviso('No se pudo copiar');
       return;
     }
     if (t.id === 'guardarDatos' && ultimo?.clave) {

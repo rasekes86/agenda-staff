@@ -42,6 +42,8 @@ assert.ok(!pt('no puedo ir, estoy malo', 'chatwoot', 'trabajador', ['No pasa nad
 assert.equal(N.primero('FERNANDEZ AMATOS, ALBA'), 'Alba', 'nombres guardados como APELLIDOS, NOMBRE');
 assert.equal(N.rellenarNombre('¡Hola! Las nóminas están en la app', 'Alba'), '¡Hola, Alba! Las nóminas están en la app', 'nombre tras el saludo');
 assert.equal(N.rellenarNombre('Buenos días.\n\nGracias', 'Alba'), 'Buenos días, Alba.\n\nGracias');
+assert.equal(N.primero('FERNANDEZ AMATOS ALBA', true), 'Alba', 'trabajadores: apellidos primero');
+assert.equal(N.rellenarNombre('Buenos días, Iker.\n\nGracias', 'Alba'), 'Buenos días, Alba.\n\nGracias', 'cambia el nombre que traiga la plantilla');
 // Aprende cómo escribe a cada tipo de persona.
 const perfil = {};
 assert.equal(N.aprenderPerfil(perfil, 'companero', ['jajaja vale 😂', 'ok guapa 😘', 'listo 👍', 'dale 🙌', 'sí sí 😊', 'jajaja vale 😂']), 5, 'no cuenta dos veces el mismo mensaje');
